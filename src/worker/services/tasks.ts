@@ -8,6 +8,7 @@ import { decodeCursor, encodeCursor } from "../db/cursor";
 import { notFound } from "../errors";
 import { and, ident, sql, type Sql } from "../platform/sql";
 import { ENTITY_TABLE, existsQuery, invalidField, updateStatement } from "./records/common";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zCursor, zId, zLimit, zOptDate, zOptText, zText } from "./zod";
 
@@ -133,7 +134,9 @@ export const createTask = defineService({
     ]);
     const row = results[1]?.rows[0];
     if (!row) throw notFound("The task");
-    return fromRow(row);
+    const task = fromRow(row);
+    emit(ctx, "task.created", { task });
+    return task;
   },
 });
 
@@ -174,7 +177,9 @@ export const updateTask = defineService({
     ]);
     const row = results[1]?.rows[0];
     if (!row) throw notFound("The task");
-    return fromRow(row);
+    const task = fromRow(row);
+    if (typeof set.doneAt === "number") emit(ctx, "task.completed", { task });
+    return task;
   },
 });
 

@@ -234,3 +234,79 @@
     display: none;
   }
 }
+
+/*
+ * The content of an email after <SanitizedHtml>. The email has no styles of its own: they are removed.
+ * These rules give it the look of the app in both themes.
+ */
+.email-html {
+  overflow-x: auto;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  overflow-wrap: anywhere;
+  color: var(--color-fg);
+}
+.email-html > :first-child {
+  margin-top: 0;
+}
+.email-html > :last-child {
+  margin-bottom: 0;
+}
+.email-html p,
+.email-html ul,
+.email-html ol,
+.email-html pre,
+.email-html table,
+.email-html blockquote {
+  margin: 0.5rem 0;
+}
+.email-html h1,
+.email-html h2,
+.email-html h3,
+.email-html h4,
+.email-html h5,
+.email-html h6 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.email-html ul,
+.email-html ol {
+  padding-left: 1.25rem;
+}
+.email-html ul {
+  list-style: disc;
+}
+.email-html ol {
+  list-style: decimal;
+}
+.email-html a[href] {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.email-html blockquote {
+  border-left: 2px solid var(--color-line-strong);
+  padding-left: 0.75rem;
+  color: var(--color-muted);
+}
+.email-html pre,
+.email-html code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-xs);
+}
+.email-html pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.email-html td,
+.email-html th {
+  padding: 0.125rem 0.5rem 0.125rem 0;
+  vertical-align: top;
+  text-align: left;
+}
+.email-html hr {
+  margin: 0.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+}

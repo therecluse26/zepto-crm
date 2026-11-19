@@ -3,15 +3,19 @@ import { EmptyState } from "../components/States";
 import { CompaniesPage, CompanyPage } from "../features/companies/pages";
 import { DealPage, DealsPage } from "../features/deals/pages";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
+import { UnmatchedEmailPage } from "../features/email/UnmatchedPage";
 import { HomePage } from "../features/home/HomePage";
 import { ImportPage, parseImportSearch, type ImportSearch } from "../features/import/ImportPage";
 import { PeoplePage, PersonPage } from "../features/people/pages";
 import { parseListSearch, type ListSearch } from "../features/records/RecordListPage";
+import { EmailSettings } from "../features/settings/EmailSettings";
 import { FieldsSettings } from "../features/settings/FieldsSettings";
+import { LeadFormsSettings } from "../features/settings/LeadFormsSettings";
 import { MembersSettings } from "../features/settings/MembersSettings";
 import { PipelinesSettings } from "../features/settings/PipelinesSettings";
 import { SettingsLayout } from "../features/settings/SettingsLayout";
 import { TagsSettings } from "../features/settings/TagsSettings";
+import { WebhooksSettings } from "../features/settings/WebhooksSettings";
 import { TasksPage } from "../features/tasks/TasksPage";
 import { Shell } from "./Shell";
 
@@ -74,6 +78,7 @@ const tasksRoute = createRoute({
 });
 
 const dashboardRoute = at("/dashboard", DashboardPage);
+const unmatchedRoute = at("/emails/unmatched", UnmatchedEmailPage);
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
@@ -114,11 +119,27 @@ const membersSettingsRoute = createRoute({
   path: "/members",
   component: MembersSettings,
 });
+const emailSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/email",
+  component: EmailSettings,
+});
+const leadFormsSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/lead-forms",
+  component: LeadFormsSettings,
+});
+const webhooksSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/webhooks",
+  component: WebhooksSettings,
+});
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
   dashboardRoute,
   importRoute,
+  unmatchedRoute,
   peopleRoute,
   personRoute,
   companiesRoute,
@@ -132,6 +153,9 @@ const routeTree = rootRoute.addChildren([
     fieldsSettingsRoute,
     tagsSettingsRoute,
     membersSettingsRoute,
+    emailSettingsRoute,
+    leadFormsSettingsRoute,
+    webhooksSettingsRoute,
   ]),
 ]);
 

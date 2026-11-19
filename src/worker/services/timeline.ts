@@ -9,6 +9,7 @@ import { ident, sql, type Sql } from "../platform/sql";
 import { activityInsert, auditInsert } from "./activity-log";
 import { ENTITY_LINK, invalidField, updateStatement } from "./records/common";
 import { parseJson } from "./records/custom";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zCursor, zId, zLimit, zOptText, zTime } from "./zod";
 
@@ -16,7 +17,9 @@ import { zCursor, zId, zLimit, zOptText, zTime } from "./zod";
 const BODY_PREVIEW = 4000;
 
 const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.title,
-  substr(a.body, 1, ${BODY_PREVIEW}) AS body, length(a.body) > ${BODY_PREVIEW} AS bodyTruncated, a.data,
+  substr(a.body, 1, ${BODY_PREVIEW}) AS body, length(a.body) > ${BODY_PREVIEW} AS bodyTruncated,
+  CASE WHEN a.kind = 'email' AND json_type(a.data, '$.html') IS NOT NULL
+    THEN json_set(json_remove(a.data, '$.html'), '$.hasHtml', json('true')) ELSE a.data END AS data,
   (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = a.personId) AS personName,
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
   (SELECT d.name FROM deals d WHERE d.id = a.dealId) AS dealName`;
@@ -26,6 +29,11 @@ const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId
   (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = a.personId) AS personName,
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
   (SELECT d.name FROM deals d WHERE d.id = a.dealId) AS dealName`;
+
+/** A statement for a batch: one note, call, meeting or email with its full text. */
+export function authoredQuery(id: string): Sql {
+  return sql`SELECT ${SELECT_FULL} FROM activity a WHERE a.id = ${id} AND a.kind IN ('note', 'call', 'meeting', 'email')`;
+}
 
 /** The partial index on `activity.id` covers only these kinds. A lookup by ID must name them. */
 const AUTHORED = sql`a.kind IN ('note', 'call', 'meeting', 'email')`;
@@ -185,7 +193,9 @@ export const createActivity = defineService({
     ]);
     const row = results[1]?.rows[0];
     if (!row) throw notFound("The timeline entry");
-    return timelineFromRow(row);
+    const created = timelineFromRow(row);
+    emit(ctx, "activity.created", { activity: created });
+    return created;
   },
 });
 
@@ -244,5 +254,49 @@ export const deleteActivity = defineService({
       auditInsert(ctx, "activity_deleted", `Deleted a ${current.kind}`, snapshot(current)),
     ]);
     return { deleted: 1 };
+  },
+});
+
+/** The index `activity_unmatched` has exactly this condition. */
+const UNMATCHED = sql`a.kind = 'email' AND a.personId IS NULL AND a.companyId IS NULL AND a.dealId IS NULL`;
+
+export const listUnmatchedEmails = defineService({
+  name: "emails.unmatched",
+  summary: "Lists the logged emails that match no person, newest first.",
+  permission: "records.read",
+  input: z.object({ cursor: zCursor, limit: zLimit }),
+  run: async (ctx, input): Promise<Page<TimelineItem>> => {
+    const cursor = decodeCursor(input.cursor, cursorSchema);
+    const after = cursor ? sql`AND (a.occurredAt, a.pk) < (${cursor.t}, ${cursor.pk})` : sql``;
+    const rows = await ctx.db.all(
+      sql`SELECT ${SELECT} FROM activity a WHERE ${UNMATCHED} ${after}
+          ORDER BY a.occurredAt DESC, a.pk DESC LIMIT ${input.limit + 1}`,
+    );
+    const page = rows.slice(0, input.limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map(timelineFromRow),
+      nextCursor:
+        rows.length > input.limit && last ? encodeCursor({ t: last.occurredAt, pk: last.pk }) : null,
+    };
+  },
+});
+
+export const linkEmail = defineService({
+  name: "emails.link",
+  summary: "Puts an unmatched email on the timeline of a person.",
+  permission: "records.write",
+  input: z.object({ id: zId, personId: zId }),
+  run: async (ctx, input) => {
+    const links = await resolveLinks(ctx, "person", input.personId);
+    const results = await ctx.db.batch([
+      sql`UPDATE activity AS a SET personId = ${links.personId}, companyId = ${links.companyId}
+          WHERE a.id = ${input.id} AND ${UNMATCHED}`,
+      authoredQuery(input.id),
+    ]);
+    if (results[0]?.changes !== 1) throw notFound("The unmatched email");
+    const row = results[1]?.rows[0];
+    if (!row) throw notFound("The unmatched email");
+    return timelineFromRow(row);
   },
 });

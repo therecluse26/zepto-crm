@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,4 +29,56 @@ export async function shot(page: Page, project: string, name: string, theme: The
 
 export async function appReady(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "Main" }).first()).toBeVisible();
+}
+
+/** The address that `wrangler dev` gives to the `email` handler of the Worker. */
+export const LOCAL_EMAIL_PATH = "/cdn-cgi/local/email";
+export const CRM_ADDRESS = "crm@example.com";
+
+/** A raw email (RFC 5322) from the dev user. With `html`, the email has a text part and an HTML part. */
+export function rawEmail(mail: {
+  to: string;
+  subject: string;
+  messageId: string;
+  text: string;
+  html?: string;
+  bcc?: boolean;
+}): string {
+  const head = [
+    "From: Ada Okafor <ada@example.com>",
+    `To: ${mail.to}`,
+    ...(mail.bcc === false ? [] : [`Bcc: ${CRM_ADDRESS}`]),
+    `Subject: ${mail.subject}`,
+    "Date: Wed, 18 Nov 2026 09:30:00 -0500",
+    `Message-ID: <${mail.messageId}>`,
+    "MIME-Version: 1.0",
+  ];
+  if (mail.html === undefined) {
+    return [...head, "Content-Type: text/plain; charset=utf-8", "", mail.text, ""].join("\r\n");
+  }
+  return [
+    ...head,
+    'Content-Type: multipart/alternative; boundary="part"',
+    "",
+    "--part",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    mail.text,
+    "--part",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    mail.html,
+    "--part--",
+    "",
+  ].join("\r\n");
+}
+
+/** Sends a raw email to the local Email Worker handler, in the way that Email Routing does in production. */
+export async function sendEmail(request: APIRequestContext, baseUrl: string, raw: string): Promise<void> {
+  const url = `${baseUrl}${LOCAL_EMAIL_PATH}?from=${encodeURIComponent("ada@example.com")}&to=${encodeURIComponent(CRM_ADDRESS)}`;
+  const response = await request.post(url, {
+    data: Buffer.from(raw),
+    headers: { "Content-Type": "message/rfc822" },
+  });
+  expect(response.status(), await response.text()).toBe(200);
 }

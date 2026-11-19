@@ -25,6 +25,7 @@ import {
   tagStatements,
 } from "./records/custom";
 import { listInput, listRecords, type EntityDef } from "./records/list";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zId, zOptText, zText } from "./zod";
 
@@ -146,7 +147,7 @@ export const createCompany = defineService({
     statements.push(activityInsert(ctx, { kind: "created", companyId: id, data: { entity: "company" } }));
     await ctx.db.batch(statements);
 
-    return fromRow({
+    const created = fromRow({
       ...input,
       id,
       ownerId,
@@ -155,6 +156,8 @@ export const createCompany = defineService({
       createdAt: now,
       updatedAt: now,
     });
+    emit(ctx, "company.created", { company: created });
+    return created;
   },
 });
 
@@ -228,6 +231,7 @@ export const updateCompany = defineService({
       statements.push(activityInsert(ctx, { kind: "updated", companyId: current.id, data: { changes } }));
     }
     await ctx.db.batch(statements);
+    emit(ctx, "company.updated", { company: next });
     return next;
   },
 });
@@ -262,6 +266,7 @@ export const deleteCompanies = defineService({
       ...deleteCompaniesStatements(JSON.stringify(rows.map((r) => r.id)), ctx.clock.now()),
       deletedAudit(ctx, "company", rows),
     ]);
+    emit(ctx, "company.deleted", { ids: rows.map((r) => r.id) });
     return { deleted: rows.length };
   },
 });

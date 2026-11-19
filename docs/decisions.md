@@ -395,6 +395,195 @@ The file has no close time. The dashboard then shows these deals on the day of t
 code. "Won" has the accent colour and "Lost" is grey, so the interface keeps one accent colour. Each
 chart has a table view with the same numbers.
 
+## Email logging, lead capture and webhooks
+
+### D-95 Outbound webhooks send one event for each change
+
+The events are in `WEBHOOK_EVENTS` in `src/shared/config.ts`. A deal update sends the most specific
+event only: `deal.won`, `deal.lost`, `deal.stage_changed` or `deal.updated`. An import sends one
+`import.completed` event, not one event for each row.
+
+**Reason:** a receiver must not get the same change two times. An import of 50,000 rows must not make
+50,000 requests.
+
+### D-96 A delivery runs after the response; only a failure writes a row
+
+The Worker sends the event in `waitUntil`. A delivery that arrives writes nothing. A delivery that fails
+writes one `webhook_retries` row. The cron job sends it again after 1, 5, 30, 120 and 720 minutes. After
+the fifth retry the event is dropped. The cron job sends 10 retries at most in one run.
+
+**Reason:** the free plan limits rows written. A delivery log for each event would cost more rows than
+the change itself. **To change:** `RETRY_DELAYS_MIN` in `src/worker/services/webhooks.ts`.
+
+**Not there:** a delivery history in the interface. The settings page shows the count of failures and the
+last error only.
+
+### D-97 A webhook that fails 20 times in a row is switched off
+
+A delivery that arrives sets the count to zero. An admin switches the webhook on again in the settings.
+
+**Reason:** a dead address must not use requests and rows each day without end.
+
+### D-98 The signature of an outbound delivery
+
+Header `X-CRM-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. The headers
+`X-CRM-Event` and `X-CRM-Delivery` have the event name and the delivery ID. A retry has the same body
+and delivery ID and a new time. The receiver refuses a time that is more than 5 minutes old.
+
+The CRM shows the secret one time, at the creation. The database holds the secret as plain text.
+
+**Reason:** an HMAC needs the secret itself; a hash of the secret cannot sign. The same is true for the
+secrets of inbound webhooks (D-104). A person who can read the D1 database can read these secrets. API
+tokens and lead form keys are different: the database holds only their hash.
+
+### D-99 Rules for the address of an outbound webhook
+
+- HTTPS only, a public host name, no user name or password in the address. In development,
+  `http://localhost` and `http://127.0.0.1` are also permitted.
+- A redirect is a failure. The CRM does not follow it.
+- A delivery has 5 seconds to answer.
+- A workspace has 5 outbound webhooks at most (`MAX_WEBHOOKS`).
+
+**Reason:** only an admin sets the address, but the rules still stop a request to an internal address by
+mistake. The limit of 5 keeps one change far below the limit of 50 subrequests.
+
+**Limit:** the CRM checks the text of the address. It does not resolve the DNS name. A public name that
+points to a private IP address passes the check. A Worker cannot reach the private network of the team,
+so the risk is small.
+
+### D-100 A lead needs an email address
+
+The lead endpoint accepts JSON and HTML form posts from any origin (CORS `*`). The fields are `email`
+(required), `name`, `firstName`, `lastName`, `phone`, `company`, `title` and `message`. Other fields
+are ignored.
+
+**Reason:** the email address is how the CRM finds a person that exists already. A lead without an
+address would make a duplicate at each submission. **To change:** `leadInput` in
+`src/worker/services/leads.ts`.
+
+### D-101 Data from outside never changes a person that exists
+
+A lead, a booking or a generic webhook event for a known email address adds a timeline entry. It does
+not change the name, the phone number, the owner or the tags of the person. The details from the form go
+into the note. A company is linked only when a company with the same name exists already; a form does
+not create companies.
+
+**Reason:** a public form is not a trusted source. A visitor who knows the address of a customer must
+not be able to overwrite the data of that customer.
+
+### D-102 Limits of a lead form
+
+- A hidden trap field (`website`). A submission with text in it gets the answer "ok" and is dropped.
+- 5 submissions for each sender (IP address) and 60 for each form in one minute. These counters are in
+  the memory of one Worker isolate. They are not exact: Cloudflare can run many isolates.
+- A daily limit for each form, default 200, stored in D1. This limit is exact. It starts again at
+  00:00 UTC (7:00 PM Eastern in winter, 8:00 PM in summer).
+
+**Reason:** the daily limit is the real protection of the free plan: a flood can cost 200 leads for each
+form at most. The Rate Limiting binding is not used, because the documentation does not confirm it for
+the free plan (D-04). **Not there:** a CAPTCHA. Cloudflare Turnstile is free and is the next step if a
+form gets spam.
+
+### D-103 The key of a lead form is hashed and is not a strong secret
+
+The database holds the SHA-256 hash of the key. The CRM shows the key one time. An unknown form, a form
+that is off and a wrong key give the same answer (404). The answer to a good submission does not tell if
+the person was known.
+
+**Reason:** the key is in the HTML of a public website, so any visitor can read it. The key stops blind
+scans of form IDs; the limits of D-102 stop abuse.
+
+### D-104 Each inbound webhook address has its own secret
+
+The Worker computes the HMAC-SHA256 of the raw body and compares it in constant time before it parses
+the JSON. A wrong signature gets 401. An unknown address, an address that is off and a wrong adapter get 404. The secret is shown one time and stored as plain text (reason: D-98).
+
+### D-105 A Cal.com booking goes on the timeline of the first attendee
+
+The first attendee with a valid email address becomes the person (found or created). When the email
+address of the organizer is the address of an active member, that member is the author of the meeting
+and the owner of a new person. Other attendees are in the data of the entry only.
+
+**Reason:** most bookings have one guest. One entry for each attendee would write more rows and would
+show one meeting many times.
+
+### D-106 A new time moves the meeting; a cancellation marks it
+
+`BOOKING_RESCHEDULED` changes the time of the timeline entry that exists and keeps the old time in the
+data. `BOOKING_CANCELLED` keeps the entry and shows it as cancelled with the reason. All other Cal.com
+events are accepted and ignored. A repeated event changes nothing.
+
+**Reason:** the timeline shows one meeting as one entry. A cancelled meeting is part of the history of a
+customer.
+
+### D-107 The generic inbound webhook has one fixed format
+
+A JSON body with `email` (required) and the optional fields `name`, `firstName`, `lastName`, `phone`,
+`company`, `title`, `subject`, `note` and `externalId`. The signature is in `X-Signature-256` or
+`X-Hub-Signature-256`, with or without the prefix `sha256=`. The same `externalId` adds a note one time.
+
+**Reason:** a tool such as Zapier, n8n or a script can make this format. A new product with its own
+format needs a new adapter in `src/worker/services/hooks.ts`: one object with a signature header and a
+handler.
+
+### D-108 Any address that Email Routing sends to the Worker is the address of the CRM
+
+The CRM has no setting for its email address. The `From` header of the email must be the address of an
+active member. Other email is rejected at the SMTP level, so the sender gets a bounce message.
+
+**Reason:** the address is a routing rule in the Cloudflare dashboard. A second copy in the CRM could be
+wrong. **Limit:** a `From` header can be forged (D-43). A forged email can add a false entry to a
+timeline. It cannot read data. The CRM does not check the SPF, DKIM or DMARC result of an email in v1.
+
+### D-109 How an email finds its person
+
+- An email with other recipients than the CRM address is an email that the member sent. It goes on the
+  timeline of each recipient (To and Cc) who is a person, by primary or extra email address. The limit
+  is 5 people. Each person gets one entry.
+- An email with the CRM address as the only recipient is a forward. The CRM reads the header block that
+  the mail program adds ("Forwarded message", "Original Message", "Begin forwarded message"). The first
+  sender is the person. If the first sender is the member, the first recipients are the people.
+- The time of the entry is the `Date` header. For a forward, that is the time of the forward, not the
+  time of the first email.
+- The `Message-ID` makes the entry unique. The same message a second time changes nothing.
+
+**Reason for one entry for each person:** the timeline query of a person uses one index on `personId`.
+A link table for many people would add a join to each timeline request. **Limit:** an entry is linked to
+the person and to the company of the person. It is not linked to a deal automatically.
+
+### D-110 An email that matches no person waits in "Unmatched email"
+
+Each member sees the list. A member links an email to a person, creates the person from the address, or
+deletes the email.
+
+**Reason:** the CRM does not create people from email automatically. A member often sends email to
+addresses that are not customers.
+
+### D-111 What the CRM keeps of an email
+
+- The Worker reads the first 256 KB of the message (`EMAIL_MAX_BYTES`).
+- It keeps the plain text, 20,000 characters at most, and the addresses.
+- It keeps the HTML only when the message has an HTML part and the HTML has 60,000 characters at most.
+- It keeps the names and types of attachments. It does not keep the attachments.
+- A timeline request gives the text and a flag `hasHtml`. The HTML comes with the request for one entry.
+
+**Reason:** 10 ms of CPU and 500 MB of storage. 10,000 emails with 20,000 characters each are 200 MB.
+**To change:** the constants `EMAIL_*` in `src/shared/config.ts`.
+
+### D-112 An email shows as plain text first
+
+"Show the formatting" loads the HTML and renders it through `<SanitizedHtml>` (D-44). The allowlist has
+text tags, lists, tables and links. It has no images, no styles, no forms and no frames. A link keeps
+only an `http`, `https` or `mailto` address and opens in a new tab.
+
+**Reason:** plain text is safe and fast, and most business email reads well as text. No image means no
+tracking pixel reports that a member opened the email in the CRM.
+
+### D-113 Only an admin manages integrations
+
+Webhooks, inbound webhook addresses and lead forms need the permission `integrations.manage`. A member
+sees the email setup page and the unmatched email list.
+
 ## Tooling
 
 ### D-50 TypeScript 6.0, not 7.0

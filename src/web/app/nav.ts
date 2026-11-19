@@ -5,6 +5,7 @@ import {
   FileUp,
   Home,
   ListTodo,
+  MailQuestion,
   Settings,
   Users,
   type LucideIcon,
@@ -28,6 +29,7 @@ export const NAV: NavItem[] = [
   { to: "/deals", label: "Deals", icon: CircleDollarSign, key: "d", primary: true },
   { to: "/tasks", label: "Tasks", icon: ListTodo, key: "t", primary: true },
   { to: "/dashboard", label: "Dashboard", icon: BarChart3, key: "b" },
+  { to: "/emails/unmatched", label: "Unmatched email", icon: MailQuestion, key: "u" },
   { to: "/import", label: "Import", icon: FileUp, key: "i" },
   { to: "/settings", label: "Settings", icon: Settings, key: "s" },
 ];

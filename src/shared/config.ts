@@ -23,6 +23,46 @@ export const IMPORT_DAILY_WRITE_CAP = 80_000;
 /** Inbound email is read to this size. */
 export const EMAIL_MAX_BYTES = 256 * 1024;
 
+/** Inbound email keeps this number of characters of the text and of the HTML. */
+export const EMAIL_TEXT_MAX = 20_000;
+export const EMAIL_HTML_MAX = 60_000;
+/** One email is put on the timeline of this number of people at most. */
+export const EMAIL_MAX_PEOPLE = 5;
+
+/**
+ * Prefix of the HTTP headers of outbound webhooks, for example `X-CRM-Signature`.
+ * Receivers read these headers. Change the prefix only before the first webhook is in use.
+ */
+export const WEBHOOK_HEADER_PREFIX = "X-CRM";
+
+/** The events that an outbound webhook can get. One change sends one event. */
+export const WEBHOOK_EVENTS = [
+  "person.created",
+  "person.updated",
+  "person.deleted",
+  "company.created",
+  "company.updated",
+  "company.deleted",
+  "deal.created",
+  "deal.updated",
+  "deal.stage_changed",
+  "deal.won",
+  "deal.lost",
+  "deal.deleted",
+  "task.created",
+  "task.completed",
+  "activity.created",
+  "lead.captured",
+  "record.merged",
+  "import.completed",
+] as const;
+
+export const MAX_WEBHOOKS = 5;
+export const MAX_INBOUND_HOOKS = 20;
+export const MAX_LEAD_FORMS = 20;
+/** A lead form accepts this number of leads in one UTC day, unless the form sets another number. */
+export const LEAD_DAILY_CAP = 200;
+
 /** Limits of small configuration tables. These tables are read in one query. */
 export const MAX_PIPELINES = 20;
 export const MAX_STAGES_PER_PIPELINE = 20;

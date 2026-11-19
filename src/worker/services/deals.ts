@@ -27,6 +27,7 @@ import {
   tagStatements,
 } from "./records/custom";
 import { listInput, listRecords, type EntityDef } from "./records/list";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zId, zOptDate, zOptText, zText } from "./zod";
 
@@ -238,7 +239,9 @@ export const createDeal = defineService({
     const results = await ctx.db.batch(statements);
     const row = results[results.length - 2]?.rows[0];
     if (!row) throw notFound("The deal");
-    return { ...fromRow(row), people: toPeople(results[results.length - 1]?.rows ?? []) };
+    const deal = { ...fromRow(row), people: toPeople(results[results.length - 1]?.rows ?? []) };
+    emit(ctx, "deal.created", { deal });
+    return deal;
   },
 });
 
@@ -431,7 +434,18 @@ export const updateDeal = defineService({
     ]);
     const after = results[results.length - 2]?.rows[0];
     if (!after) throw notFound("The deal");
-    return { ...fromRow(after), people: toPeople(results[results.length - 1]?.rows ?? []) };
+    const deal = { ...fromRow(after), people: toPeople(results[results.length - 1]?.rows ?? []) };
+    // One change sends one event: the most specific one.
+    const event =
+      set.status === "won"
+        ? "deal.won"
+        : set.status === "lost"
+          ? "deal.lost"
+          : stageChanged
+            ? "deal.stage_changed"
+            : "deal.updated";
+    emit(ctx, event, { deal });
+    return deal;
   },
 });
 
@@ -459,6 +473,7 @@ export const deleteDeals = defineService({
       ...deleteDealsStatements(JSON.stringify(rows.map((r) => r.id))),
       deletedAudit(ctx, "deal", rows),
     ]);
+    emit(ctx, "deal.deleted", { ids: rows.map((r) => r.id) });
     return { deleted: rows.length };
   },
 });

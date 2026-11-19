@@ -25,6 +25,7 @@ import {
   tagStatements,
 } from "./records/custom";
 import { listInput, listRecords, type EntityDef } from "./records/list";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zId, zOptEmail, zOptText } from "./zod";
 
@@ -188,7 +189,7 @@ export const createPerson = defineService({
     );
     await ctx.db.batch(statements);
 
-    return fromRow({
+    const created = fromRow({
       ...input,
       id,
       ownerId,
@@ -198,6 +199,8 @@ export const createPerson = defineService({
       createdAt: now,
       updatedAt: now,
     });
+    emit(ctx, "person.created", { person: created });
+    return created;
   },
 });
 
@@ -306,6 +309,7 @@ export const updatePerson = defineService({
       );
     }
     await ctx.db.batch(statements);
+    emit(ctx, "person.updated", { person: next });
     return next;
   },
 });
@@ -342,6 +346,7 @@ export const deletePeople = defineService({
         rows.map((r) => ({ id: r.id, name: personName(r) })),
       ),
     ]);
+    emit(ctx, "person.deleted", { ids: rows.map((r) => r.id) });
     return { deleted: rows.length };
   },
 });

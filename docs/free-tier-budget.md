@@ -228,6 +228,43 @@ then needs 250 requests and some minutes.
 - An export of 50,000 people without a filter is 100 requests and about 50,000 rows read.
 - The dashboard of a pipeline with 1,000 open deals reads about 1,100 rows.
 
+### Email, lead capture and webhooks
+
+Measured on 2026-11-19 on local D1 with a temporary test. The database had 3,000 people. The size of the
+tables has no effect on these numbers: each lookup uses an index.
+
+| Action                                                  | Rows read | Rows written |
+| ------------------------------------------------------- | --------- | ------------ |
+| Lead from a form: new person, no tag                    | 5         | 12           |
+| Lead from a form: new person, one tag                   | 13        | 13           |
+| Lead from a form: the person exists                     | 6         | 5            |
+| Lead refused: trap field filled, or limit of one minute | 0         | 0            |
+| Email: 3 recipients, 2 are people                       | 22        | 10           |
+| Email: no recipient is a person (unmatched)             | 8         | 5            |
+| Email: the same message a second time                   | 19        | 0            |
+| Email from an address that is not a member              | 0         | 0            |
+| Cal.com booking: new person                             | 6         | 12           |
+| Cal.com booking: the person exists                      | 7         | 5            |
+| Cal.com booking: new time                               | 2         | 5            |
+| Cal.com booking: cancelled                              | 2         | 1            |
+| Generic inbound webhook: the person exists, one note    | 7         | 5            |
+| Outbound event, 2 webhooks, both deliveries arrive      | 2         | 0            |
+| Outbound event, 2 webhooks, both deliveries fail        | 4         | 6            |
+| One retry run for 2 failed deliveries, both fail again  | 8         | 6            |
+| Cron run when no delivery waits (webhook part)          | 1         | 0            |
+
+- A change in the CRM with no outbound webhook reads 0 rows for events. With webhooks, it reads one row
+  for each webhook and writes nothing when the deliveries arrive.
+- A lead form has a daily limit (default 200). A form at its limit costs 1 row read for each refused lead.
+  200 new leads cost about 2,600 rows written: 2.6% of the daily limit.
+- An email costs about 5 rows written for each matched person. A team that logs 500 emails in one day
+  writes about 2,500 to 5,000 rows.
+- Each delivery to an outbound webhook is one subrequest. The free plan allows 50 for each invocation;
+  the CRM allows 5 webhooks.
+- The CPU time of the email handler is **not measured**. The handler reads 256 KB at most and parses the
+  message with `postal-mime`. Local `wrangler dev` has no CPU limit. If real email passes 10 ms on the
+  free plan, lower `EMAIL_MAX_BYTES` in `src/shared/config.ts`.
+
 ## How far the free plan goes
 
 <!-- ESTIMATE:START -->

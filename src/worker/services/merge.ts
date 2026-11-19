@@ -7,6 +7,7 @@ import { ident, sql, type Sql } from "../platform/sql";
 import { activityInsert, auditInsert } from "./activity-log";
 import { ENTITY_LABEL, ENTITY_LINK, ENTITY_TABLE, invalidField, updateStatement } from "./records/common";
 import { parseJson, tagStatements } from "./records/custom";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { zId } from "./zod";
 
@@ -170,6 +171,7 @@ export const mergeRecords = defineService({
       }),
     );
     await ctx.db.batch(statements);
+    emit(ctx, "record.merged", { entity, keptId: keepId, removedId: removeId });
     return { entity, id: keepId, name: keptName, removed: { id: removeId, name: removedName } };
   },
 });

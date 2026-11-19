@@ -344,3 +344,47 @@ export interface ListQuery {
   cursor?: string;
   limit?: number;
 }
+
+/** An outbound webhook. The secret is not part of it: the server shows the secret only once. */
+export interface Webhook {
+  id: string;
+  url: string;
+  /** Event names, or `["*"]` for all events. */
+  events: string[];
+  active: boolean;
+  /** Failed deliveries since the last successful one. */
+  failureCount: number;
+  lastError: string | null;
+  createdAt: number;
+}
+
+export const INBOUND_ADAPTERS = ["calcom", "generic"] as const;
+export type InboundAdapter = (typeof INBOUND_ADAPTERS)[number];
+
+/** An address that another product sends events to. */
+export interface InboundHook {
+  id: string;
+  adapter: InboundAdapter;
+  name: string;
+  active: boolean;
+  createdAt: number;
+}
+
+/** A public endpoint for the contact form of a website. */
+export interface LeadForm {
+  id: string;
+  name: string;
+  active: boolean;
+  /** The owner of each person that the form creates. */
+  ownerId: string | null;
+  tagIds: string[];
+  dailyCap: number;
+  /** Leads that the form accepted in the current UTC day. */
+  today: number;
+  createdAt: number;
+}
+
+export interface EmailAddress {
+  name: string;
+  email: string;
+}

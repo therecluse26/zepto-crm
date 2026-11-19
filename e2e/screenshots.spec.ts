@@ -1,6 +1,62 @@
-import { test, type Page } from "@playwright/test";
-import { CLOSED_URL } from "../playwright.config";
-import { appReady, shot, THEMES, useTheme } from "./support";
+import { test, type APIRequestContext, type Page } from "@playwright/test";
+import { APP_URL, CLOSED_URL } from "../playwright.config";
+import { appReady, rawEmail, sendEmail, shot, THEMES, useTheme } from "./support";
+
+/**
+ * Makes the data that the integration screens show. Each step does nothing when the data is there,
+ * so each theme and each project can call it.
+ */
+async function integrationData(request: APIRequestContext): Promise<string> {
+  const headers = { Origin: APP_URL };
+  const people = (await (await request.get("/api/people?limit=1")).json()) as {
+    items: { id: string; name: string; email: string }[];
+  };
+  const person = people.items[0];
+  if (!person) throw new Error("The seed has no people");
+  await sendEmail(
+    request,
+    APP_URL,
+    rawEmail({
+      to: `${person.name} <${person.email}>`,
+      subject: "Renewal offer for next year",
+      messageId: "shot-html@mail.example",
+      text: "Hello,\n\nHere is the renewal offer.",
+      html:
+        "<p>Hello,</p><p>Here is the <b>renewal offer</b> for next year:</p>" +
+        "<ul><li>Team plan, 25 seats</li><li>Price as in <a href='https://example.com/offer'>the offer</a></li></ul>" +
+        "<blockquote>Can you send it before Friday?</blockquote><p>Best regards,<br>Ada</p>",
+    }),
+  );
+  await sendEmail(
+    request,
+    APP_URL,
+    rawEmail({
+      to: "Priya Raman <priya.raman@newprospect.example>, Tom Becker <tom@newprospect.example>",
+      subject: "Thank you for the call today",
+      messageId: "shot-unmatched@mail.example",
+      text: "Hi Priya, hi Tom,\n\nThank you for your time today. I send the proposal on Monday.\n\nAda",
+    }),
+  );
+  const list = async (path: string) =>
+    ((await (await request.get(`/api/${path}`)).json()) as { items: { name?: string; url?: string }[] })
+      .items;
+  if (!(await list("lead-forms")).some((form) => form.name === "Contact page")) {
+    await request.post("/api/lead-forms", { data: { name: "Contact page" }, headers });
+  }
+  if (!(await list("inbound-hooks")).some((hook) => hook.name === "Cal.com bookings")) {
+    await request.post("/api/inbound-hooks", {
+      data: { name: "Cal.com bookings", adapter: "calcom" },
+      headers,
+    });
+  }
+  if (!(await list("webhooks")).some((hook) => hook.url === "http://localhost:9/hooks/crm")) {
+    await request.post("/api/webhooks", {
+      data: { url: "http://localhost:9/hooks/crm", events: ["deal.won", "deal.lost"] },
+      headers,
+    });
+  }
+  return person.id;
+}
 
 /** Opens the first record of a list page. */
 async function openFirst(page: Page, path: string): Promise<void> {
@@ -181,6 +237,47 @@ for (const theme of THEMES) {
       await dialog.getByRole("button", { name: "Merge the two people" }).waitFor();
       await page.waitForTimeout(300);
       await shot(page, info.project.name, "merge-form", theme);
+    });
+
+    test("integrations", async ({ page, request }, info) => {
+      const personId = await integrationData(request);
+      await page.goto("/emails/unmatched");
+      await appReady(page);
+      await page.getByRole("list", { name: "Unmatched email" }).getByRole("listitem").first().waitFor();
+      await shot(page, info.project.name, "unmatched-email", theme);
+
+      await page.goto(`/people/${personId}`);
+      const entry = page
+        .getByRole("region", { name: "Timeline" })
+        .getByRole("listitem")
+        .filter({ hasText: "Renewal offer for next year" });
+      await entry.getByRole("button", { name: "Show the formatting" }).click();
+      await entry.locator(".email-html").waitFor();
+      await entry.scrollIntoViewIfNeeded();
+      await shot(page, info.project.name, "person-email", theme);
+
+      await page.goto("/settings/email");
+      await page.getByRole("heading", { name: "Setup" }).waitFor();
+      await shot(page, info.project.name, "settings-email", theme);
+
+      await page.goto("/settings/lead-forms");
+      await page.getByRole("list", { name: "Lead forms" }).waitFor();
+      await shot(page, info.project.name, "settings-lead-forms", theme);
+      await page.getByRole("button", { name: "Show the HTML of Contact page" }).click();
+      await page.getByRole("dialog").waitFor();
+      await shot(page, info.project.name, "settings-lead-form-html", theme);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "New lead form" }).click();
+      await page.getByRole("dialog", { name: "New lead form" }).waitFor();
+      await shot(page, info.project.name, "settings-lead-form-dialog", theme);
+
+      await page.goto("/settings/webhooks");
+      await page.getByRole("list", { name: "Inbound webhooks" }).waitFor();
+      await page.getByRole("list", { name: "Outbound webhooks" }).waitFor();
+      await shot(page, info.project.name, "settings-webhooks", theme);
+      await page.getByRole("button", { name: "New outbound webhook" }).click();
+      await page.getByRole("dialog").getByLabel("Only these events").check();
+      await shot(page, info.project.name, "settings-webhook-dialog", theme);
     });
 
     test("overlays", async ({ page }, info) => {

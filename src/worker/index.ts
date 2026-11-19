@@ -3,7 +3,10 @@ import { systemPrincipal } from "./auth/principal";
 import { depsFromEnv, makeCtx, type Deps } from "./deps";
 import type { AppEnv } from "./env";
 import { createApp, type HonoEnv } from "./http/app";
+import { inboundMail } from "./platform/cloudflare";
+import { logInboundEmail } from "./services/email";
 import { rollupStats } from "./services/stats";
+import { retryWebhooks } from "./services/webhooks";
 
 // One app per isolate. The configuration comes from the environment, which does not change in an isolate.
 let cached: { env: AppEnv; deps: Deps; app: Hono<HonoEnv> } | undefined;
@@ -20,11 +23,27 @@ export default {
   fetch(request, env, ctx) {
     return instance(env).app.fetch(request, env, ctx);
   },
-  /** The cron job. It keeps the dashboard numbers current. It reads two rows when no work waits. */
+  /**
+   * The cron job. It keeps the dashboard numbers current and sends the webhook deliveries that failed
+   * before. It reads three rows when no work waits.
+   */
   async scheduled(_event, env, ctx) {
     const { deps } = instance(env);
     // Fail closed: an app without Access does not open the database.
     if (!deps.config.access && !deps.config.devBypass) return;
-    await rollupStats(makeCtx(deps, systemPrincipal("cron"), ctx));
+    const cron = makeCtx(deps, systemPrincipal("cron"), ctx);
+    await rollupStats(cron);
+    await retryWebhooks(cron);
+  },
+  /** Inbound email from Cloudflare Email Routing. See src/worker/services/email.ts. */
+  async email(message, env, ctx) {
+    const { deps } = instance(env);
+    // Fail closed: an app without Access does not open the database and keeps no email.
+    if (!deps.config.access && !deps.config.devBypass) {
+      message.setReject("This address does not accept email yet");
+      return;
+    }
+    const outcome = await logInboundEmail(makeCtx(deps, systemPrincipal("email"), ctx), inboundMail(message));
+    console.log("inbound email", outcome.status);
   },
 } satisfies ExportedHandler<AppEnv>;

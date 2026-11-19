@@ -1,25 +1,30 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useBoot } from "../../app/session";
 import { PageHeader } from "../../components/Bits";
 import { cn } from "../../lib/cn";
 
 /** The pages of the settings section. Later milestones add pages to this list. */
-export const SETTINGS_PAGES: { to: string; label: string }[] = [
+export const SETTINGS_PAGES: { to: string; label: string; admin?: boolean }[] = [
   { to: "/settings/pipelines", label: "Pipelines" },
   { to: "/settings/fields", label: "Custom fields" },
   { to: "/settings/tags", label: "Tags" },
   { to: "/settings/members", label: "Members" },
+  { to: "/settings/email", label: "Email" },
+  { to: "/settings/lead-forms", label: "Lead forms", admin: true },
+  { to: "/settings/webhooks", label: "Webhooks", admin: true },
 ];
 
 export function SettingsLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const boot = useBoot();
   return (
     <div className="flex h-full flex-col">
       <PageHeader
         title="Settings"
         below={
           <nav aria-label="Settings" className="flex gap-1 overflow-x-auto px-2 md:px-3">
-            {SETTINGS_PAGES.map((page) => {
+            {SETTINGS_PAGES.filter((page) => boot.isAdmin || !page.admin).map((page) => {
               const active = pathname.startsWith(page.to);
               return (
                 <Link
@@ -59,7 +64,7 @@ export function SettingsIntro({
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-start gap-3">
-      <div className="min-w-0 flex-1 basis-64">
+      <div className="min-w-0 flex-1 basis-64 max-md:basis-full">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <p className="mt-0.5 text-sm text-muted">{children}</p>
       </div>

@@ -114,4 +114,36 @@ describe("fail closed when Cloudflare Access is not configured", () => {
     expect(res.status).toBe(503);
     expect(touched).toEqual([]);
   });
+  it("rejects inbound email and keeps nothing", async () => {
+    for (const [name, env] of closedEnvs) {
+      touched.length = 0;
+      let rejected: string | null = null;
+      let read = false;
+      const message = {
+        from: "ada@example.com",
+        to: "crm@example.com",
+        headers: new Headers({ from: "ada@example.com" }),
+        get raw() {
+          read = true;
+          return new Blob(["From: ada@example.com\r\n\r\nHello"]).stream();
+        },
+        rawSize: 30,
+        setReject(reason: string) {
+          rejected = reason;
+        },
+      } as unknown as ForwardableEmailMessage;
+      await worker.email(message, { DB: throwingDb, ...env }, fakeExecution());
+      expect(rejected, name).toContain("does not accept email");
+      expect(read, name).toBe(false);
+      expect(touched, name).toEqual([]);
+    }
+  });
+
+  it("does no scheduled work", async () => {
+    for (const [name, env] of closedEnvs) {
+      touched.length = 0;
+      await worker.scheduled({} as ScheduledController, { DB: throwingDb, ...env }, fakeExecution());
+      expect(touched, name).toEqual([]);
+    }
+  });
 });

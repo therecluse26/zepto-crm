@@ -6,6 +6,7 @@ import { makeCtx, type Deps } from "../deps";
 import type { AppEnv } from "../env";
 import { AppError, badRequest, forbidden, unauthenticated } from "../errors";
 import { resolveUser, touchLastSeen } from "../services/users";
+import { mountExt } from "./ext";
 import { apiRoutes, type RouteDef } from "./routes";
 import { setupPage } from "./setup-page";
 
@@ -100,6 +101,7 @@ export function createApp(deps: Deps): Hono<HonoEnv> {
   app.use("/ext/*", failClosed);
 
   mount(app, "/api", apiRoutes);
+  mountExt(app, deps);
 
   return app;
 }

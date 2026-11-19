@@ -26,6 +26,7 @@ import { auditInsert } from "./activity-log";
 import { assemblePipelines, pipelineQueries } from "./pipelines";
 import { invalidField } from "./records/common";
 import { checkCustom, fieldFromRow, mergeCustom, parseJson } from "./records/custom";
+import { emit } from "./events";
 import { defineService } from "./service";
 import { isCalendarDate, zId, zText } from "./zod";
 
@@ -1038,6 +1039,18 @@ export const importBatch = defineService({
     const results = await ctx.db.batch(statements);
     if (results[results.length - 1]?.changes !== 1) {
       throw conflict("Another request sent this batch", { nextRow: state.nextRow });
+    }
+    // An import sends one event when it is complete, not one event for each row. See docs/decisions.md D-41.
+    if (done) {
+      emit(ctx, "import.completed", {
+        import: {
+          id: state.id,
+          entity: state.entity,
+          fileName: state.fileName,
+          totalRows: state.totalRows,
+          counts,
+        },
+      });
     }
 
     // The database reports the rows that it wrote, indexes included. The limit uses this real number.

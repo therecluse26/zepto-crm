@@ -4,12 +4,13 @@ import { CalendarClock, Mail, MoreHorizontal, Pencil, Phone, StickyNote, Trash2 
 import { useState, type ReactNode } from "react";
 import type { Entity } from "../../../shared/config";
 import { uuidv7 } from "../../../shared/id";
-import type { FieldChange, Page, TimelineItem } from "../../../shared/types";
+import type { EmailAddress, FieldChange, Page, TimelineItem } from "../../../shared/types";
 import { useBoot, type Boot } from "../../app/session";
-import { Avatar } from "../../components/Bits";
+import { Avatar, Badge } from "../../components/Bits";
 import { Button, IconButton, Kbd } from "../../components/Button";
 import { Input, Textarea } from "../../components/Form";
-import { Menu } from "../../components/Overlay";
+import { Menu, type MenuItem } from "../../components/Overlay";
+import { SanitizedHtml } from "../../components/SanitizedHtml";
 import { Spinner } from "../../components/States";
 import { errorText, toast } from "../../components/Toast";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../lib/api";
@@ -37,6 +38,80 @@ const VERBS: Record<string, string> = {
   meeting: "logged a meeting",
   email: "logged an email",
 };
+
+/** Who made an entry that no user wrote. The integration stores its name in `data.source`. */
+const SOURCES: Record<string, string> = {
+  "cal.com": "Cal.com",
+  lead_form: "A lead form",
+  webhook: "A webhook",
+};
+
+const addressList = (value: unknown): EmailAddress[] =>
+  Array.isArray(value)
+    ? value.filter((a): a is EmailAddress => typeof (a as EmailAddress | null)?.email === "string")
+    : [];
+const addressNames = (list: EmailAddress[]) => list.map((a) => a.name || a.email).join(", ");
+
+function verbOf(item: TimelineItem): string {
+  if (item.kind === "meeting" && item.data?.source === "cal.com") return "booked a meeting";
+  if (item.kind !== "email") return VERBS[item.kind] ?? "";
+  const from = addressList([item.data?.from])[0];
+  return item.data?.direction === "in" && from
+    ? `logged an email from ${from.name || from.email}`
+    : "sent an email";
+}
+
+/** The content of a logged email: the addresses, the text, and the formatted version on request. */
+function EmailContent({ item, body }: { item: TimelineItem; body: string }) {
+  const data = item.data ?? {};
+  const [html, setHtml] = useState<string | null>(typeof data.html === "string" ? data.html : null);
+  const load = useMutation({
+    mutationFn: () => apiGet<TimelineItem>(`/activity/${item.id}`),
+    onSuccess: (full) => setHtml(typeof full.data?.html === "string" ? full.data.html : ""),
+    onError: (error) => toast.error(errorText(error)),
+  });
+  const to = addressList(data.to);
+  const cc = addressList(data.cc);
+  const from = addressList([data.from])[0];
+  const attachments = Array.isArray(data.attachments)
+    ? data.attachments.flatMap((a: { name?: unknown }) => (typeof a.name === "string" ? a.name : []))
+    : [];
+  const hasHtml = data.hasHtml === true || typeof data.html === "string";
+  return (
+    <>
+      <p className="mb-2 text-xs break-words text-muted">
+        {data.direction === "in" && from
+          ? `From ${from.name ? `${from.name} (${from.email})` : from.email}`
+          : to.length > 0 && `To ${addressNames(to)}`}
+        {cc.length > 0 && ` · Cc ${addressNames(cc)}`}
+      </p>
+      {html !== null && html !== "" ? (
+        <SanitizedHtml html={html} />
+      ) : (
+        body !== "" && <p className="text-sm break-words whitespace-pre-wrap text-fg">{body}</p>
+      )}
+      {attachments.length > 0 && (
+        <p className="mt-2 text-xs break-words text-muted">
+          {attachments.length === 1 ? "1 attachment" : `${attachments.length} attachments`}, not stored:{" "}
+          {attachments.join(", ")}
+        </p>
+      )}
+      {data.truncated === true && (
+        <p className="mt-2 text-xs text-muted">This email was long. Only the start is kept.</p>
+      )}
+      {hasHtml && (
+        <button
+          type="button"
+          disabled={load.isPending}
+          onClick={() => (html === null ? load.mutate() : setHtml(null))}
+          className="mt-1.5 block text-sm font-medium text-accent-text hover:underline"
+        >
+          {html === null ? "Show the formatting" : "Show plain text"}
+        </button>
+      )}
+    </>
+  );
+}
 
 /** The local date and time as the value of a `datetime-local` input. */
 function localInputValue(ms: number): string {
@@ -299,16 +374,23 @@ function systemText(item: TimelineItem, boot: Boot, about: Entity): ReactNode {
 export function TimelineEntry({
   item,
   context,
+  footer,
 }: {
   item: TimelineItem;
   context?: { entity: Entity; id: string };
+  /** Shown at the bottom of the card of the entry, for example the actions of an unmatched email. */
+  footer?: ReactNode;
 }) {
   const boot = useBoot();
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [full, setFull] = useState<string | null>(null);
-  const actor = item.actorId ? (boot.userById(item.actorId)?.name ?? "A user") : "The system";
+  const source = typeof item.data?.source === "string" ? SOURCES[item.data.source] : undefined;
+  const actor =
+    item.actorId && item.data?.source !== "cal.com"
+      ? (boot.userById(item.actorId)?.name ?? "A user")
+      : (source ?? "The system");
   const about = subject(item);
   const elsewhere = about && !(context?.entity === about.entity && context.id === about.id) ? about : null;
   const authored = item.kind in VERBS;
@@ -316,6 +398,7 @@ export function TimelineEntry({
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["timeline"] });
     void client.invalidateQueries({ queryKey: keys.recent() });
+    void client.invalidateQueries({ queryKey: ["unmatched"] });
   };
   const save = useMutation({
     mutationFn: (body: string) => apiPatch<TimelineItem>(`/activity/${item.id}`, { body }),
@@ -385,12 +468,12 @@ export function TimelineEntry({
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <p className="min-w-0 flex-1 text-sm text-muted">
-            <span className="text-fg">{actor}</span> {VERBS[item.kind]}
+            <span className="text-fg">{actor}</span> {verbOf(item)}
             {minutes !== null && ` · ${minutes} min`}
             {where}
           </p>
           {time}
-          {mine && item.kind !== "email" && !editing && (
+          {mine && !editing && (
             <Menu
               trigger={
                 <IconButton label="Entry actions" className="-my-1 -mr-1.5 size-6 max-md:size-8">
@@ -398,15 +481,20 @@ export function TimelineEntry({
                 </IconButton>
               }
               items={[
-                {
-                  label: "Edit",
-                  icon: <Pencil className="size-3.5" />,
-                  onSelect: () => {
-                    setDraft(body);
-                    setEditing(true);
-                  },
-                  disabled: item.bodyTruncated && full === null,
-                },
+                // An email is a record of what was sent. It cannot change.
+                ...(item.kind === "email"
+                  ? []
+                  : [
+                      {
+                        label: "Edit",
+                        icon: <Pencil className="size-3.5" />,
+                        onSelect: () => {
+                          setDraft(body);
+                          setEditing(true);
+                        },
+                        disabled: item.bodyTruncated && full === null,
+                      } satisfies MenuItem,
+                    ]),
                 {
                   label: "Delete",
                   icon: <Trash2 className="size-3.5" />,
@@ -418,7 +506,16 @@ export function TimelineEntry({
           )}
         </div>
         <div className="mt-1.5 rounded-lg border border-line bg-surface px-3 py-2.5">
-          {item.title && <div className="mb-0.5 text-sm font-medium">{item.title}</div>}
+          {item.title && (
+            <div className="mb-0.5 flex flex-wrap items-center gap-x-2 text-sm font-medium">
+              <span
+                className={cn("min-w-0 break-words", item.data?.status === "cancelled" && "line-through")}
+              >
+                {item.title}
+              </span>
+              {item.data?.status === "cancelled" && <Badge tone="danger">Cancelled</Badge>}
+            </div>
+          )}
           {editing ? (
             <div>
               <Textarea
@@ -446,6 +543,8 @@ export function TimelineEntry({
                 </Button>
               </div>
             </div>
+          ) : item.kind === "email" ? (
+            <EmailContent item={item} body={body} />
           ) : (
             body !== "" && <p className="text-sm break-words whitespace-pre-wrap text-fg">{body}</p>
           )}
@@ -458,6 +557,7 @@ export function TimelineEntry({
               Show all
             </button>
           )}
+          {footer}
         </div>
       </div>
     </li>

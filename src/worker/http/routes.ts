@@ -3,7 +3,9 @@ import * as companies from "../services/companies";
 import * as deals from "../services/deals";
 import * as exports from "../services/export";
 import * as fields from "../services/fields";
+import * as hooks from "../services/hooks";
 import * as imports from "../services/imports";
+import * as leads from "../services/leads";
 import * as merge from "../services/merge";
 import * as people from "../services/people";
 import * as pipelines from "../services/pipelines";
@@ -15,6 +17,7 @@ import * as tasks from "../services/tasks";
 import * as timeline from "../services/timeline";
 import * as users from "../services/users";
 import * as views from "../services/views";
+import * as webhooks from "../services/webhooks";
 
 export interface RouteDef {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -115,4 +118,29 @@ export const apiRoutes: RouteDef[] = [
   { group: "Merge", method: "POST", path: "/merge", service: merge.mergeRecords },
 
   { group: "Dashboard", method: "GET", path: "/dashboard", service: stats.getDashboard },
+
+  { group: "Email", method: "GET", path: "/emails/unmatched", service: timeline.listUnmatchedEmails },
+  { group: "Email", method: "POST", path: "/emails/:id/link", service: timeline.linkEmail },
+
+  { group: "Webhooks", method: "GET", path: "/webhooks", service: webhooks.listWebhooks },
+  { group: "Webhooks", method: "POST", path: "/webhooks", service: webhooks.createWebhook, created: true },
+  { group: "Webhooks", method: "POST", path: "/webhooks/:id/test", service: webhooks.testWebhook },
+  { group: "Webhooks", method: "PATCH", path: "/webhooks/:id", service: webhooks.updateWebhook },
+  { group: "Webhooks", method: "DELETE", path: "/webhooks/:id", service: webhooks.deleteWebhook },
+
+  { group: "Inbound webhooks", method: "GET", path: "/inbound-hooks", service: hooks.listHooks },
+  {
+    group: "Inbound webhooks",
+    method: "POST",
+    path: "/inbound-hooks",
+    service: hooks.createHook,
+    created: true,
+  },
+  { group: "Inbound webhooks", method: "PATCH", path: "/inbound-hooks/:id", service: hooks.updateHook },
+  { group: "Inbound webhooks", method: "DELETE", path: "/inbound-hooks/:id", service: hooks.deleteHook },
+
+  { group: "Lead forms", method: "GET", path: "/lead-forms", service: leads.listLeadForms },
+  { group: "Lead forms", method: "POST", path: "/lead-forms", service: leads.createLeadForm, created: true },
+  { group: "Lead forms", method: "PATCH", path: "/lead-forms/:id", service: leads.updateLeadForm },
+  { group: "Lead forms", method: "DELETE", path: "/lead-forms/:id", service: leads.deleteLeadForm },
 ];
