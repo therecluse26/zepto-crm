@@ -16,14 +16,15 @@
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "seed": "tsx scripts/seed.ts",
     "types": "wrangler types",
-    "typecheck": "wrangler types >/dev/null && tsc -p src/worker && tsc -p src/web && tsc -p tests && tsc -p .",
+    "typecheck": "wrangler types >/dev/null && tsc -p src/worker && tsc -p src/web && tsc -p tests && tsc -p scripts/docs && tsc -p .",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm docs:api:check && pnpm test",
     "e2e": "playwright test",
     "screenshots": "playwright test --project=screenshots",
-    "docs:api": "tsx scripts/api-reference.ts"
+    "docs:api": "tsx scripts/docs/api-reference.ts",
+    "docs:api:check": "tsx scripts/docs/api-reference.ts --check"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -1,4 +1,4 @@
-import { test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { APP_URL, CLOSED_URL } from "../playwright.config";
 import { appReady, rawEmail, sendEmail, shot, THEMES, useTheme } from "./support";
 
@@ -278,6 +278,39 @@ for (const theme of THEMES) {
       await page.getByRole("button", { name: "New outbound webhook" }).click();
       await page.getByRole("dialog").getByLabel("Only these events").check();
       await shot(page, info.project.name, "settings-webhook-dialog", theme);
+    });
+
+    test("api tokens", async ({ page, request }, info) => {
+      // Two tokens for the list. A second run finds them and makes no more.
+      const listed = (await (await request.get("/api/tokens")).json()) as { items: { name: string }[] };
+      for (const [name, scope] of [
+        ["Claude on my laptop", "full"],
+        ["Weekly report script", "read"],
+      ] as const) {
+        if (listed.items.some((item) => item.name === name)) continue;
+        const made = await request.post("/api/tokens", {
+          data: { name, scope },
+          headers: { Origin: APP_URL },
+        });
+        expect(made.status(), await made.text()).toBe(201);
+      }
+      await page.goto("/settings/tokens");
+      await appReady(page);
+      await page.getByRole("list", { name: "API tokens" }).waitFor();
+      await shot(page, info.project.name, "settings-tokens", theme);
+
+      await page.getByRole("button", { name: "New API token" }).click();
+      const dialog = page.getByRole("dialog", { name: "New API token" });
+      await dialog.getByLabel("Name").fill("Screenshot token");
+      await shot(page, info.project.name, "settings-token-dialog", theme);
+      await dialog.getByRole("button", { name: "Create token" }).click();
+      const ready = page.getByRole("dialog", { name: "The API token is ready" });
+      await ready.waitFor();
+      await shot(page, info.project.name, "settings-token-secret", theme);
+      await ready.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "Revoke: Screenshot token" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Revoke token" }).click();
+      await expect(page.getByRole("button", { name: "Revoke: Screenshot token" })).toHaveCount(0);
     });
 
     test("overlays", async ({ page }, info) => {

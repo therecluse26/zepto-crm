@@ -358,6 +358,18 @@ export interface Webhook {
   createdAt: number;
 }
 
+/** An API token without its secret. */
+export interface ApiToken {
+  id: string;
+  userId: string;
+  name: string;
+  /** A `read` token cannot change data. */
+  scope: "full" | "read";
+  createdAt: number;
+  /** `YYYY-MM-DD` in UTC, or null when the token was never used. */
+  lastUsedDay: string | null;
+}
+
 export const INBOUND_ADAPTERS = ["calcom", "generic"] as const;
 export type InboundAdapter = (typeof INBOUND_ADAPTERS)[number];
 

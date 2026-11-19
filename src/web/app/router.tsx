@@ -11,6 +11,7 @@ import { parseListSearch, type ListSearch } from "../features/records/RecordList
 import { EmailSettings } from "../features/settings/EmailSettings";
 import { FieldsSettings } from "../features/settings/FieldsSettings";
 import { LeadFormsSettings } from "../features/settings/LeadFormsSettings";
+import { TokensSettings } from "../features/settings/TokensSettings";
 import { MembersSettings } from "../features/settings/MembersSettings";
 import { PipelinesSettings } from "../features/settings/PipelinesSettings";
 import { SettingsLayout } from "../features/settings/SettingsLayout";
@@ -134,6 +135,11 @@ const webhooksSettingsRoute = createRoute({
   path: "/webhooks",
   component: WebhooksSettings,
 });
+const tokensSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/tokens",
+  component: TokensSettings,
+});
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -156,6 +162,7 @@ const routeTree = rootRoute.addChildren([
     emailSettingsRoute,
     leadFormsSettingsRoute,
     webhooksSettingsRoute,
+    tokensSettingsRoute,
   ]),
 ]);
 

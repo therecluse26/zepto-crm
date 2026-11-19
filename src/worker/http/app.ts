@@ -5,6 +5,8 @@ import type { Ctx } from "../context";
 import { makeCtx, type Deps } from "../deps";
 import type { AppEnv } from "../env";
 import { AppError, badRequest, forbidden, unauthenticated } from "../errors";
+import { handleMcp } from "../mcp/server";
+import { authenticateToken } from "../services/tokens";
 import { resolveUser, touchLastSeen } from "../services/users";
 import { mountExt } from "./ext";
 import { apiRoutes, type RouteDef } from "./routes";
@@ -97,10 +99,33 @@ export function createApp(deps: Deps): Hono<HonoEnv> {
     return next();
   };
 
+  /**
+   * Sign-in of the REST API and the MCP server: an API token in the Authorization header.
+   * A browser does not send this header by itself, so these routes need no Origin check.
+   */
+  const tokenAuth: MiddlewareHandler<HonoEnv> = async (c, next) => {
+    const db = deps.openDb();
+    c.header("WWW-Authenticate", "Bearer");
+    const { principal, touch } = await authenticateToken(db, deps.clock, c.req.header("Authorization") ?? "");
+    c.header("WWW-Authenticate", undefined);
+    c.executionCtx.waitUntil(touch().catch(() => undefined));
+    c.set("ctx", makeCtx(deps, principal, c.executionCtx, db));
+    return next();
+  };
+
   app.use("/api/*", failClosed, originCheck, browserAuth);
   app.use("/ext/*", failClosed);
+  app.use("/ext/api/*", tokenAuth);
+  app.use("/ext/mcp", tokenAuth);
 
   mount(app, "/api", apiRoutes);
+  mount(app, "/ext/api/v1", apiRoutes);
+  // The MCP server is stateless: a client sends each message as one POST request.
+  app.post("/ext/mcp", (c) => handleMcp(c.get("ctx"), c.req.raw));
+  app.all("/ext/mcp", (c) => {
+    c.header("Allow", "POST");
+    return c.json({ error: { code: "method_not_allowed", message: "Use POST" } }, 405);
+  });
   mountExt(app, deps);
 
   return app;

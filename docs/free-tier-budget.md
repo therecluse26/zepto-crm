@@ -265,6 +265,34 @@ tables has no effect on these numbers: each lookup uses an index.
   message with `postal-mime`. Local `wrangler dev` has no CPU limit. If real email passes 10 ms on the
   free plan, lower `EMAIL_MAX_BYTES` in `src/shared/config.ts`.
 
+### API tokens, REST API and MCP server
+
+Measured on 2026-11-19 on local D1 with a temporary test.
+
+| Action                                        | Rows read | Rows written |
+| --------------------------------------------- | --------- | ------------ |
+| Check of a token (each REST or MCP request)   | 2         | 0            |
+| First use of a token in one UTC day           | 1 more    | 1            |
+| Token with a wrong format                     | 0         | 0            |
+| Token with a correct format and an unknown ID | 0         | 0            |
+| Create a token                                | 1         | 2            |
+| List own tokens (one token)                   | 1         | 0            |
+| Revoke a token                                | 2         | 2            |
+
+- A REST request costs the check of the token plus the cost of its service. The service costs are the
+  same as in the app.
+- The browser API keeps a user in memory for 30 seconds. The token check has no such memory: each request
+  reads the token row. **Reason:** a revoked token must stop at once.
+- Each MCP message is one Worker request. The official client sends 3 requests to connect: `initialize`,
+  `notifications/initialized` and one `GET` that the Worker refuses with status 405. Then `tools/list` is
+  1 request and each tool call is 1 request.
+- An assistant that makes 200 tool calls in one day uses about 200 of the 100,000 Worker requests and
+  reads about 400 rows for the token checks.
+- A script with a token has no request limit of its own (see D-123). A script in a loop can use the
+  100,000 daily requests of the Worker. Revoke its token to stop it.
+- The CPU time of an MCP request is **not measured**. The Worker builds the MCP server and the schemas of
+  13 tools for each request. Local `wrangler dev` has no CPU limit.
+
 ## How far the free plan goes
 
 <!-- ESTIMATE:START -->

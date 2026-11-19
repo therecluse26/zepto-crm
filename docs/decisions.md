@@ -584,6 +584,92 @@ tracking pixel reports that a member opened the email in the CRM.
 Webhooks, inbound webhook addresses and lead forms need the permission `integrations.manage`. A member
 sees the email setup page and the unmatched email list.
 
+## REST API and MCP server
+
+### D-114 A token is `crm_<token ID>_<secret>`
+
+The first part is fixed (`API_TOKEN_PREFIX`). A secret scanner can find a leaked token by it. The second
+part is the ID of the token row, so the check reads the row by its primary key. The third part is 32
+random bytes. The database holds only the SHA-256 hash of the third part (see D-16). The check compares
+the hashes in constant time and gives the same answer for every failure.
+
+### D-115 A token acts as the user who made it
+
+A token has the role of its user and one of two scopes: `full` or `read`. A `read` token can read,
+search and export; it cannot change data. There are no finer scopes (for example "deals only").
+**Reason:** two scopes cover a script that reports and a script that writes, with one rule that is easy to
+test. The tokens of a disabled user stop. A change of the role of a user changes the tokens of that user
+at once.
+
+The timeline and the audit log show the user as the author of a change. They do not show that a token
+made the change, or which token. **The owner may want** the token name in the audit log.
+
+### D-116 A token cannot make, list or revoke tokens
+
+Only a person who is signed in through Cloudflare Access manages tokens. **Reason:** a leaked token must
+not be able to make a second token that stays after the first one is revoked.
+
+### D-117 A token has no expiry date
+
+A user has 10 active tokens at most (`MAX_TOKENS_PER_USER`). The settings page shows the last day of
+use, so an old token is easy to find. An admin can see and revoke the tokens of all members. A revoked
+token stays in the database as a row with `revokedAt`, for the audit log; it is not deleted.
+**The owner may want** an expiry date or an automatic revoke after a period without use.
+
+### D-118 The REST API is the route table of the app under `/ext/api/v1`
+
+The Worker mounts one route table two times: at `/api` for the browser (Access sign-in, Origin check) and
+at `/ext/api/v1` for tokens (no cookie is read, so no Origin check). **Reason:** one table means the REST
+API cannot miss a permission check or an input rule that the app has. The cost: a change of a route for
+the app changes the REST API. The version in the path lets a later version live beside this one.
+The browser API does not accept a token, and the REST API does not accept an Access sign-in.
+
+### D-119 The MCP server has no session and no stream
+
+The MCP server uses Streamable HTTP in stateless mode. Each `POST` to `/ext/mcp` builds a new server
+object with the permissions of the token. A `GET` gets status 405, so there is no long connection.
+**Reason:** a session needs a Durable Object or a long connection; both are outside the free-plan design.
+The cost: the server cannot send a message that the client did not ask for. No tool needs that.
+
+### D-120 The MCP server uses an API token, not OAuth
+
+A client must be able to send the header `Authorization: Bearer …`. Claude Code and other clients with
+custom headers work. A client that accepts only OAuth sign-in cannot connect. **Reason:** an OAuth server
+needs storage for clients, codes and refresh tokens, and a consent screen. **The owner may want** OAuth
+later for clients that need it.
+
+### D-121 13 tools, and none of them deletes
+
+The tools are: `search`, `get_record`, `list_pipelines`, `list_tasks`, create and update for a person,
+a company and a deal, `add_note`, `create_task` and `update_task`. A tool calls the same service as the
+REST route, so the role and the scope of the token apply. There is no tool to delete, merge, import or
+change the configuration. **Reason:** an assistant can make a wrong call; each change that a tool can
+make is easy to correct in the app. The REST API has all routes for a script that needs more.
+`list_pipelines` also returns users, tags and custom fields, because other tools need their IDs.
+
+### D-122 A tool error goes back to the model with its reason
+
+A failed tool call returns `isError: true` with the same error code and message as the REST API. The model
+can then correct its call. An error that is not expected returns only "Internal error".
+
+### D-123 A token has no request limit of its own
+
+**Reason:** a limit that works needs shared state. The Rate Limiting binding is not confirmed for the
+free plan (see D-04), and a counter in D1 costs one row written for each request. The limits of the
+Cloudflare plan stop a script that runs away, and an admin can revoke its token.
+**The owner may want** a limit for each token when the workspace is on the paid plan.
+
+### D-124 The API reference is generated and checked
+
+`pnpm docs:api` writes `docs/api-reference.md` from the route table and the list of MCP tools.
+`pnpm check` fails when the file is not current. The reference shows the input of each route. It does not
+show the shape of each response; the types are in `src/shared/types.ts`.
+
+### D-125 The last use of a token is a UTC day
+
+The settings page shows the day without a conversion to the time zone of the viewer. **Reason:** the
+database holds one day for each token, not a time (see D-17). The day can differ by one from the local day.
+
 ## Tooling
 
 ### D-50 TypeScript 6.0, not 7.0

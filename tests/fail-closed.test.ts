@@ -44,6 +44,7 @@ const otherPaths = [
   { method: "GET", path: "/api" },
   { method: "GET", path: "/api/unknown" },
   { method: "POST", path: "/ext/mcp" },
+  { method: "GET", path: "/ext/mcp" },
   { method: "POST", path: "/ext/lead/abc" },
   { method: "POST", path: "/ext/hooks/calcom/abc" },
   { method: "GET", path: "/ext/anything/else" },
@@ -69,7 +70,8 @@ describe("fail closed when Cloudflare Access is not configured", () => {
           headers: {
             "Content-Type": "application/json",
             Origin: "https://crm.example.com",
-            Authorization: "Bearer crm_token_secret",
+            // A token with a correct format: without the guard, the Worker reads the token row.
+            Authorization: `Bearer crm_${"0".repeat(32)}_${"a".repeat(43)}`,
             "Cf-Access-Jwt-Assertion": "a.b.c",
             "X-Dev-User": "admin@example.com",
           },

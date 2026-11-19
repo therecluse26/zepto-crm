@@ -15,6 +15,7 @@ import type { AnyService } from "../services/service";
 import * as tags from "../services/tags";
 import * as tasks from "../services/tasks";
 import * as timeline from "../services/timeline";
+import * as tokens from "../services/tokens";
 import * as users from "../services/users";
 import * as views from "../services/views";
 import * as webhooks from "../services/webhooks";
@@ -116,6 +117,10 @@ export const apiRoutes: RouteDef[] = [
   { group: "Import", method: "POST", path: "/imports/:id/cancel", service: imports.cancelImport },
 
   { group: "Merge", method: "POST", path: "/merge", service: merge.mergeRecords },
+
+  { group: "API tokens", method: "GET", path: "/tokens", service: tokens.listTokens },
+  { group: "API tokens", method: "POST", path: "/tokens", service: tokens.createToken, created: true },
+  { group: "API tokens", method: "DELETE", path: "/tokens/:id", service: tokens.revokeToken },
 
   { group: "Dashboard", method: "GET", path: "/dashboard", service: stats.getDashboard },
 

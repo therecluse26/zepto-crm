@@ -59,6 +59,14 @@ export const WEBHOOK_EVENTS = [
 
 export const MAX_WEBHOOKS = 5;
 export const MAX_INBOUND_HOOKS = 20;
+
+/**
+ * The first part of an API token. A secret scanner can find a leaked token by this prefix.
+ * A change makes all tokens that exist not valid.
+ */
+export const API_TOKEN_PREFIX = "crm";
+/** The tokens of one user that are not revoked. */
+export const MAX_TOKENS_PER_USER = 10;
 export const MAX_LEAD_FORMS = 20;
 /** A lead form accepts this number of leads in one UTC day, unless the form sets another number. */
 export const LEAD_DAILY_CAP = 200;

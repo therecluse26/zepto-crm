@@ -13,6 +13,7 @@ export const SETTINGS_PAGES: { to: string; label: string; admin?: boolean }[] = 
   { to: "/settings/email", label: "Email" },
   { to: "/settings/lead-forms", label: "Lead forms", admin: true },
   { to: "/settings/webhooks", label: "Webhooks", admin: true },
+  { to: "/settings/tokens", label: "API tokens" },
 ];
 
 export function SettingsLayout() {
