@@ -24,19 +24,28 @@ export function PickerPopover({
   anchor,
   children,
   width = 260,
+  align = "start",
+  trigger,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchor: ReactNode;
   children: ReactNode;
   width?: number;
+  align?: "start" | "end";
+  /** True when a click on the anchor opens and closes the panel. */
+  trigger?: boolean;
 }) {
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Anchor asChild>{anchor}</Popover.Anchor>
+      {trigger ? (
+        <Popover.Trigger asChild>{anchor}</Popover.Trigger>
+      ) : (
+        <Popover.Anchor asChild>{anchor}</Popover.Anchor>
+      )}
       <Popover.Portal>
         <Popover.Content
-          align="start"
+          align={align}
           sideOffset={4}
           collisionPadding={8}
           style={{ width }}
@@ -167,24 +176,42 @@ export function MultiPickList({
   onChange,
   placeholder,
   empty,
+  onCreate,
+  createWord = "option",
 }: {
   options: PickOption[];
   selected: string[];
   onChange: (ids: string[]) => void;
   placeholder: string;
   empty: string;
+  /** Offers to create an option with the typed text. The parent adds the new option to `options`. */
+  onCreate?: (label: string) => void;
+  createWord?: string;
 }) {
+  const [text, setText] = useState("");
   const toggle = (id: string) =>
     onChange(selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id]);
+  const typed = text.trim();
+  const canCreate =
+    onCreate !== undefined &&
+    typed !== "" &&
+    !options.some((option) => option.label.toLowerCase() === typed.toLowerCase());
+  const showInput = options.length > 6 || onCreate !== undefined;
   return (
     <Command label={placeholder}>
-      {options.length > 6 && <Command.Input autoFocus placeholder={placeholder} className={inputClass} />}
-      <Command.List className="max-h-64 overflow-y-auto p-1 scroll-thin" autoFocus={options.length <= 6}>
-        {options.length === 0 ? (
-          <div className="px-2 py-2 text-sm text-subtle">{empty}</div>
-        ) : (
-          <Command.Empty className="px-2 py-2 text-sm text-subtle">No match.</Command.Empty>
-        )}
+      {showInput && (
+        <Command.Input
+          autoFocus
+          value={text}
+          onValueChange={setText}
+          placeholder={placeholder}
+          className={inputClass}
+        />
+      )}
+      <Command.List className="max-h-64 overflow-y-auto p-1 scroll-thin" autoFocus={!showInput}>
+        {options.length === 0
+          ? !canCreate && <div className="px-2 py-2 text-sm text-subtle">{empty}</div>
+          : !canCreate && <Command.Empty className="px-2 py-2 text-sm text-subtle">No match.</Command.Empty>}
         {options.map((option) => {
           const on = selected.includes(option.id);
           return (
@@ -215,6 +242,22 @@ export function MultiPickList({
             </Command.Item>
           );
         })}
+        {canCreate && (
+          <Command.Item
+            forceMount
+            value={`create ${typed}`}
+            onSelect={() => {
+              onCreate(typed);
+              setText("");
+            }}
+            className={itemClass}
+          >
+            <Plus aria-hidden className="size-3.5 shrink-0 text-muted" />
+            <span className="min-w-0 truncate">
+              Create the {createWord} “{typed}”
+            </span>
+          </Command.Item>
+        )}
       </Command.List>
     </Command>
   );

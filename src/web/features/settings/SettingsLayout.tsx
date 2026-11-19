@@ -6,6 +6,8 @@ import { cn } from "../../lib/cn";
 /** The pages of the settings section. Later milestones add pages to this list. */
 export const SETTINGS_PAGES: { to: string; label: string }[] = [
   { to: "/settings/pipelines", label: "Pipelines" },
+  { to: "/settings/fields", label: "Custom fields" },
+  { to: "/settings/tags", label: "Tags" },
   { to: "/settings/members", label: "Members" },
 ];
 

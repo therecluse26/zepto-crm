@@ -364,6 +364,74 @@ for (let i = 0; i < 70; i++) {
 }
 insert("tasks", tasks);
 
+// --- saved views ---------------------------------------------------------------------------------------
+const tagId = (name: string) => tags.find((t) => t.name === name)?.id ?? "";
+const admin = users[0]?.id ?? "";
+const views = [
+  {
+    entity: "person",
+    name: "Referrals",
+    shared: 1,
+    config: {
+      filter: { and: [{ field: `custom.${fields.source.id}`, op: "eq", value: "referral" }] },
+      sort: "createdAt",
+      dir: "desc",
+      columns: ["email", "companyId", `custom.${fields.source.id}`, "ownerId", "createdAt"],
+    },
+  },
+  {
+    entity: "person",
+    name: "VIP",
+    shared: 0,
+    config: { filter: { and: [{ field: "tag", op: "has", value: tagId("VIP") }] } },
+  },
+  {
+    entity: "company",
+    name: "Software, 50+ employees",
+    shared: 1,
+    config: {
+      filter: {
+        and: [
+          { field: `custom.${fields.industry.id}`, op: "eq", value: "software" },
+          { field: `custom.${fields.employees.id}`, op: "gte", value: 50 },
+        ],
+      },
+      columns: [
+        "domain",
+        `custom.${fields.industry.id}`,
+        `custom.${fields.employees.id}`,
+        "ownerId",
+        "tagIds",
+      ],
+    },
+  },
+  {
+    entity: "deal",
+    name: "Open, $20k and more",
+    shared: 1,
+    config: {
+      filter: {
+        and: [
+          { field: "status", op: "eq", value: "open" },
+          { field: "value", op: "gte", value: 2_000_000 },
+        ],
+      },
+      sort: "value",
+      dir: "desc",
+    },
+  },
+];
+insert(
+  "saved_views",
+  views.map((view, i) => ({
+    id: id(daysAgo(200) + i),
+    ...view,
+    ownerId: admin,
+    position: i + 1,
+    createdAt: daysAgo(200),
+  })),
+);
+
 // --- apply ---------------------------------------------------------------------------------------------
 const dir = join(import.meta.dirname, "..", ".wrangler", "tmp");
 mkdirSync(dir, { recursive: true });

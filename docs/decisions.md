@@ -238,6 +238,61 @@ A user who scrolls through many thousands of rows in one session will see the pa
 Deals have no index on the name. **Reason:** each index costs one more row written for each deal. See
 D-30.
 
+### D-70 Any member creates a tag; only an admin renames or deletes a tag
+
+A member can type a new tag name in the Tags field of a record. **Reason:** tagging must not wait for an
+admin. A rename or a delete changes many records, so an admin does it. **To change:** set the permission of
+`tags.create` to `config.write` in `src/worker/services/tags.ts`.
+
+### D-71 A tag on more than 5,000 records cannot be deleted in one request
+
+The delete removes the tag from each record: 2 rows written for each record. **Reason:** 5,000 records use
+10% of the daily write budget of the free plan. **To change:** `TAG_DELETE_LIMIT`.
+
+### D-72 The type of a custom field cannot change
+
+**Reason:** a change of type makes the stored values invalid. Add a new field and archive the old one.
+
+### D-73 Archive hides a custom field; delete removes its definition only
+
+An archived field keeps its values and can be restored. A deleted field cannot be restored. Its values stay
+in the `custom` column of each record and never show again. **Reason:** removing the values needs one write
+for each record. No cleanup job exists in this version.
+
+### D-74 A removed option of a select field stays in the records
+
+The record shows an empty value for that option. **Reason:** the same as D-73.
+
+### D-75 A saved view is private until its owner shares it
+
+The owner or an admin can rename, change, share and delete a view. Other members can use a shared view and
+save their own copy. A workspace has 200 views at most.
+
+### D-76 The filter panel builds one group of conditions
+
+The conditions match "all" or "any". The API accepts nested groups, 4 levels deep and 30 conditions. The
+panel shows such a filter as "nested" and offers to clear it. **Reason:** one group covers the common
+cases and stays readable at phone width.
+
+### D-77 A filter change applies after 250 ms, with no "Apply" button
+
+The filter, the order and the columns are in the address of the page. A link to the page shows the same
+list. **Trade-off:** each change is one list request.
+
+### D-78 Columns show in the order of the fields
+
+The user chooses which columns show, not their order. An admin sets the order of custom fields in the
+settings.
+
+### D-79 A saved view of deals applies to the open pipeline
+
+The deal table always filters by the pipeline that the page shows. The board does not use saved views.
+
+### D-80 "Created is before / is on or after" uses the time zone of the viewer
+
+A saved view stores the instant in UTC. A member in another time zone sees the same records, not the same
+calendar day.
+
 ## Tooling
 
 ### D-50 TypeScript 6.0, not 7.0

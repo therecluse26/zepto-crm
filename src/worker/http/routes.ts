@@ -1,13 +1,16 @@
 import * as boot from "../services/bootstrap";
 import * as companies from "../services/companies";
 import * as deals from "../services/deals";
+import * as fields from "../services/fields";
 import * as people from "../services/people";
 import * as pipelines from "../services/pipelines";
 import * as search from "../services/search";
 import type { AnyService } from "../services/service";
+import * as tags from "../services/tags";
 import * as tasks from "../services/tasks";
 import * as timeline from "../services/timeline";
 import * as users from "../services/users";
+import * as views from "../services/views";
 
 export interface RouteDef {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -79,4 +82,19 @@ export const apiRoutes: RouteDef[] = [
   { group: "Tasks", method: "DELETE", path: "/tasks/:id", service: tasks.deleteTask },
 
   { group: "Search", method: "GET", path: "/search", service: search.search },
+
+  { group: "Custom fields", method: "GET", path: "/fields", service: fields.listFields },
+  { group: "Custom fields", method: "POST", path: "/fields", service: fields.createField, created: true },
+  { group: "Custom fields", method: "PATCH", path: "/fields/:id", service: fields.updateField },
+  { group: "Custom fields", method: "DELETE", path: "/fields/:id", service: fields.deleteField },
+
+  { group: "Tags", method: "GET", path: "/tags", service: tags.listTags },
+  { group: "Tags", method: "POST", path: "/tags", service: tags.createTag, created: true },
+  { group: "Tags", method: "PATCH", path: "/tags/:id", service: tags.updateTag },
+  { group: "Tags", method: "DELETE", path: "/tags/:id", service: tags.deleteTag },
+
+  { group: "Saved views", method: "GET", path: "/views", service: views.listViews },
+  { group: "Saved views", method: "POST", path: "/views", service: views.createView, created: true },
+  { group: "Saved views", method: "PATCH", path: "/views/:id", service: views.updateView },
+  { group: "Saved views", method: "DELETE", path: "/views/:id", service: views.deleteView },
 ];

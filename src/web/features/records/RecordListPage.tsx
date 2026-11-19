@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Entity } from "../../../shared/config";
-import type { AnyRecord, Filter, ListQuery } from "../../../shared/types";
+import type { AnyRecord, Filter, ListQuery, ViewConfig } from "../../../shared/types";
 import { useBoot } from "../../app/session";
 import { openCreate } from "../../app/ui-store";
 import { PageHeader, Skeleton } from "../../components/Bits";
@@ -13,18 +13,35 @@ import { ApiError } from "../../lib/api";
 import { useInView } from "../../lib/hooks";
 import { ENTITY_WORDS, useDeleteRecords, useRecordList, useUpdateRecord } from "../../lib/records";
 import { DataTable } from "./DataTable";
-import { tableColumns } from "./fields";
+import { DEFAULT_COLUMNS, tableColumns } from "./fields";
+import { FilterButton } from "./FilterPanel";
+import { countConditions, filterFields, joinFilters, sameFilter } from "./filters";
+import { ColumnsButton, ViewBar } from "./ViewBar";
 
+/**
+ * The list state in the query string of the page. `saved` is the ID of a saved view.
+ * The other parts are changes on top of that view. A part that is absent comes from the view.
+ */
 export interface ListSearch {
+  saved?: string;
   sort?: string;
   dir?: "asc" | "desc";
+  filter?: Filter;
+  cols?: string[];
 }
 
-/** Reads the list state from the query string of the page. */
+/** Reads the list state from the query string of the page. The server validates the filter. */
 export function parseListSearch(search: Record<string, unknown>): ListSearch {
+  const cols = Array.isArray(search.cols)
+    ? search.cols.filter((key): key is string => typeof key === "string").slice(0, 60)
+    : [];
   return {
+    saved: typeof search.saved === "string" ? search.saved : undefined,
     sort: typeof search.sort === "string" ? search.sort : undefined,
     dir: search.dir === "asc" || search.dir === "desc" ? search.dir : undefined,
+    filter:
+      typeof search.filter === "object" && search.filter !== null ? (search.filter as Filter) : undefined,
+    cols: cols.length > 0 ? cols : undefined,
   };
 }
 
@@ -34,12 +51,13 @@ export interface RecordListProps {
   onSearch: (next: ListSearch) => void;
   /** A condition that the page always applies. */
   filter?: Filter;
+  /** The pipeline of a deal list. The stage filter offers its stages. */
+  pipelineId?: string;
   icon: ReactNode;
   emptyText: string;
   phoneLine: (record: AnyRecord) => ReactNode;
   /** Controls between the title and the "New" button. */
   toolbar?: ReactNode;
-  below?: ReactNode;
 }
 
 /** A full page with the table of one record type. */
@@ -47,8 +65,31 @@ export function RecordListPage(props: RecordListProps) {
   const { entity, search, onSearch } = props;
   const boot = useBoot();
   const words = ENTITY_WORDS[entity];
-  const columns = useMemo(() => tableColumns(entity, boot), [entity, boot]);
-  const query: ListQuery = { sort: search.sort, dir: search.dir, filter: props.filter };
+  const current = boot.views.find((view) => view.id === search.saved && view.entity === entity);
+  const base: ViewConfig = current?.config ?? {};
+  const sort = search.sort ?? base.sort;
+  const dir = search.sort !== undefined ? search.dir : base.dir;
+  const userFilter = search.filter ?? base.filter;
+  const baseColumns = base.columns ?? DEFAULT_COLUMNS[entity];
+  const columnKeys = (search.cols ?? baseColumns).join("|");
+  const changed = search.sort !== undefined || search.filter !== undefined || search.cols !== undefined;
+  const filtered = countConditions(userFilter) > 0;
+  const columns = useMemo(
+    () => tableColumns(entity, boot, columnKeys.split("|")),
+    [entity, boot, columnKeys],
+  );
+  const choices = useMemo(
+    () => filterFields(entity, boot, props.pipelineId),
+    [entity, boot, props.pipelineId],
+  );
+  const query: ListQuery = { sort, dir, filter: joinFilters(props.filter, userFilter) };
+  const config: ViewConfig = {
+    ...(filtered ? { filter: userFilter } : {}),
+    ...(sort !== undefined ? { sort, dir: dir ?? "asc" } : {}),
+    ...(search.cols || base.columns ? { columns: columnKeys.split("|") } : {}),
+  };
+  const onFilter = (next: Filter) =>
+    onSearch({ ...search, filter: sameFilter(next, base.filter) ? undefined : next });
   const list = useRecordList(entity, query);
   const update = useUpdateRecord(entity);
   const remove = useDeleteRecords(entity);
@@ -58,9 +99,9 @@ export function RecordListPage(props: RecordListProps) {
   const more = useInView(() => void list.fetchNextPage(), list.hasNextPage && !list.isFetching);
 
   const onSort = (key: string) => {
-    if (search.sort !== key) onSearch({ sort: key, dir: "asc" });
-    else if (search.dir !== "desc") onSearch({ sort: key, dir: "desc" });
-    else onSearch({});
+    if (sort !== key) onSearch({ ...search, sort: key, dir: "asc" });
+    else if (dir !== "desc") onSearch({ ...search, sort: key, dir: "desc" });
+    else onSearch({ ...search, sort: undefined, dir: undefined });
   };
   const error = list.error instanceof ApiError ? list.error : null;
   const count = selected.size;
@@ -83,9 +124,16 @@ export function RecordListPage(props: RecordListProps) {
       error?.code === "too_many_rows" ? (
         <EmptyState
           title="This order needs a smaller list"
-          action={<Button onClick={() => onSearch({})}>Use the default order</Button>}
+          action={<Button onClick={() => onSearch({})}>Show all {words.many}</Button>}
         >
           {error.message}
+        </EmptyState>
+      ) : error?.status === 422 ? (
+        <EmptyState
+          title="This view does not work"
+          action={<Button onClick={() => onSearch({})}>Show all {words.many}</Button>}
+        >
+          {error.message}. A field of the filter or the order is possibly gone.
         </EmptyState>
       ) : (
         <EmptyState
@@ -95,6 +143,16 @@ export function RecordListPage(props: RecordListProps) {
           {list.error.message}
         </EmptyState>
       );
+  } else if (rows.length === 0 && !list.hasNextPage && filtered) {
+    body = (
+      <EmptyState
+        icon={props.icon}
+        title={`No ${words.many} match the filter`}
+        action={<Button onClick={() => onFilter({ and: [] })}>Clear the filter</Button>}
+      >
+        Change a condition, or clear the filter to see all {words.many}.
+      </EmptyState>
+    );
   } else if (rows.length === 0 && !list.hasNextPage) {
     body = (
       <EmptyState
@@ -117,8 +175,8 @@ export function RecordListPage(props: RecordListProps) {
         entity={entity}
         columns={columns}
         rows={rows}
-        sort={search.sort}
-        dir={search.dir}
+        sort={sort}
+        dir={dir}
         onSort={onSort}
         onChange={(record, change) => update.mutate({ id: record.id, ...change })}
         selected={selected}
@@ -140,7 +198,28 @@ export function RecordListPage(props: RecordListProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title={words.Many} below={props.below}>
+      <PageHeader
+        title={words.Many}
+        below={
+          <ViewBar
+            entity={entity}
+            current={current}
+            changed={changed}
+            config={config}
+            onPick={(id) => onSearch({ saved: id })}
+            onReset={() => onSearch({ saved: search.saved })}
+          >
+            <FilterButton filter={userFilter} fields={choices} onApply={onFilter} />
+            <ColumnsButton
+              entity={entity}
+              columns={columnKeys.split("|")}
+              onChange={(keys) =>
+                onSearch({ ...search, cols: keys.join("|") === baseColumns.join("|") ? undefined : keys })
+              }
+            />
+          </ViewBar>
+        }
+      >
         {props.toolbar}
         {boot.canWrite && (
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openCreate(entity)}>

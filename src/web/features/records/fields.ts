@@ -191,6 +191,11 @@ export function tableColumns(entity: Entity, boot: Boot, keys = DEFAULT_COLUMNS[
   return name ? [name, ...rest] : rest;
 }
 
+/** The columns that the user can show or hide. The name column is not a choice. */
+export function columnChoices(entity: Entity, boot: Boot): FieldModel[] {
+  return fieldsFor(entity, boot).filter((field) => field.show !== "detail" && field.key !== "name");
+}
+
 export function detailFields(entity: Entity, boot: Boot): FieldModel[] {
   return fieldsFor(entity, boot).filter((field) => field.show !== "table");
 }

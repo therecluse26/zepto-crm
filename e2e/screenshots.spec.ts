@@ -85,6 +85,49 @@ for (const theme of THEMES) {
       await page.goto("/settings/members");
       await page.getByRole("heading", { name: "Members" }).waitFor();
       await shot(page, info.project.name, "settings-members", theme);
+      await page.goto("/settings/tags");
+      await page.getByRole("list", { name: "Tags" }).waitFor();
+      await shot(page, info.project.name, "settings-tags", theme);
+      await page.goto("/settings/fields");
+      await page.getByRole("list", { name: /^Custom fields for/ }).waitFor();
+      await shot(page, info.project.name, "settings-fields", theme);
+      await page.getByRole("button", { name: "Actions for Lead source" }).click();
+      await page.getByRole("menuitem", { name: "Edit…" }).click();
+      await page.getByRole("dialog", { name: "Edit the field" }).waitFor();
+      await shot(page, info.project.name, "settings-field-dialog", theme);
+    });
+
+    test("views and filters", async ({ page }, info) => {
+      await page.goto("/people");
+      await appReady(page);
+      await page
+        .getByRole("group", { name: "Views" })
+        .getByRole("button", { name: /^Referrals/ })
+        .click();
+      await page.locator("main a[href^='/people/']").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      await shot(page, info.project.name, "people-view", theme);
+      await page.getByRole("button", { name: /^Filter/ }).click();
+      await page.getByRole("button", { name: "Add a condition" }).click();
+      await page.getByRole("combobox", { name: "Field" }).last().selectOption({ label: "Tags" });
+      await page.waitForTimeout(300);
+      await shot(page, info.project.name, "filter-panel", theme);
+      await page.keyboard.press("Escape");
+      if (info.project.name === "desktop") {
+        await page.getByRole("button", { name: "Columns" }).click();
+        await page.getByRole("option").first().waitFor();
+        await page.waitForTimeout(300);
+        await shot(page, info.project.name, "columns", theme);
+        await page.keyboard.press("Escape");
+      }
+      await page.goto("/companies");
+      await page
+        .getByRole("group", { name: "Views" })
+        .getByRole("button", { name: /^Software/ })
+        .click();
+      await page.locator("main a[href^='/companies/']").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      await shot(page, info.project.name, "companies-view", theme);
     });
 
     test("overlays", async ({ page }, info) => {

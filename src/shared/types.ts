@@ -62,6 +62,26 @@ export interface Workspace {
   currency: string;
 }
 
+/** What a saved view stores. A missing part means the default of the list. */
+export interface ViewConfig {
+  filter?: Filter;
+  sort?: string;
+  dir?: "asc" | "desc";
+  /** Field keys in display order. */
+  columns?: string[];
+}
+
+export interface SavedView {
+  id: string;
+  entity: Entity;
+  name: string;
+  ownerId: string;
+  /** True when all members see the view. */
+  shared: boolean;
+  config: ViewConfig;
+  position: number;
+}
+
 export interface Bootstrap {
   user: { id: string; email: string; name: string; role: Role };
   via: "access" | "dev" | "token";
@@ -72,6 +92,8 @@ export interface Bootstrap {
   pipelines: Pipeline[];
   fields: FieldDef[];
   tags: Tag[];
+  /** The saved views of the caller and the shared views. */
+  views: SavedView[];
 }
 
 interface RecordBase {

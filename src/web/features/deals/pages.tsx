@@ -123,6 +123,7 @@ export function DealsPage() {
           })
         }
         filter={{ field: "pipelineId", op: "eq", value: pipeline.id }}
+        pipelineId={pipeline.id}
         icon={<CircleDollarSign className="size-5" />}
         emptyText="This pipeline has no deals. A deal has a value, a stage and an outcome: won or lost."
         phoneLine={(record: AnyRecord) => {

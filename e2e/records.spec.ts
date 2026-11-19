@@ -190,6 +190,8 @@ const SCREENS: [string, string][] = [
   ["deals table", "/deals?view=table"],
   ["tasks", "/tasks?who=all"],
   ["pipelines", "/settings/pipelines"],
+  ["custom fields", "/settings/fields"],
+  ["tags", "/settings/tags"],
   ["members", "/settings/members"],
 ];
 
@@ -233,6 +235,26 @@ for (const theme of THEMES) {
     await page.getByRole("combobox").fill("new");
     await page.waitForTimeout(300);
     await check("palette");
+    await page.keyboard.press("Escape");
+    // A saved view with the filter panel, then the column list.
+    await page.goto("/people");
+    await page
+      .getByRole("group", { name: "Views" })
+      .getByRole("button", { name: /^Referrals/ })
+      .click();
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    await page.getByRole("button", { name: "Add a condition" }).click();
+    await page.waitForTimeout(300);
+    await check("filter panel");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Columns" }).click();
+    await page.waitForTimeout(300);
+    await check("columns");
+    await page.keyboard.press("Escape");
+    await page.goto("/settings/tags");
+    await page.getByRole("button", { name: "New tag" }).click();
+    await page.waitForTimeout(300);
+    await check("tag dialog");
     expect(all).toEqual([]);
   });
 }

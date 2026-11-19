@@ -1,8 +1,26 @@
 import { X } from "lucide-react";
 import { AlertDialog, Dialog as RadixDialog, DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { Button, IconButton } from "./Button";
+
+/**
+ * Remembers which element had the focus when a dialog opened, and gives the focus back when it closes.
+ * Radix does this only for a dialog that has its own trigger. Our dialogs open from state.
+ */
+function useFocusReturn(open: boolean): (event: Event) => void {
+  const [opener, setOpener] = useState<Element | null>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(document.activeElement);
+  }
+  return (event) => {
+    if (!(opener instanceof HTMLElement) || opener === document.body || !opener.isConnected) return;
+    event.preventDefault();
+    opener.focus();
+  };
+}
 
 /** A modal dialog. At phone width it is a sheet at the bottom of the screen. */
 export function Dialog({
@@ -20,12 +38,24 @@ export function Dialog({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const giveFocusBack = useFocusReturn(open);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-40 bg-overlay animate-fade" />
         <RadixDialog.Content
           aria-describedby={description ? undefined : undefined}
+          onCloseAutoFocus={giveFocusBack}
+          onOpenAutoFocus={(event) => {
+            // The first control of the form gets the focus, not the close button.
+            const body = (event.currentTarget as HTMLElement).querySelector("[data-dialog-body]");
+            const first = body?.querySelector<HTMLElement>(
+              "input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled)",
+            );
+            if (!first) return;
+            event.preventDefault();
+            first.focus();
+          }}
           className={cn(
             "fixed z-50 flex max-h-[90dvh] w-full flex-col border border-line bg-surface shadow-pop animate-pop outline-none",
             "inset-x-0 bottom-0 rounded-t-lg pb-[env(safe-area-inset-bottom)]",
@@ -50,7 +80,9 @@ export function Dialog({
               </IconButton>
             </RadixDialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-5 scroll-thin">{children}</div>
+          <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-5 scroll-thin">
+            {children}
+          </div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
@@ -78,11 +110,15 @@ export function Confirm({
   confirmLabel: string;
   onConfirm: () => void;
 }) {
+  const giveFocusBack = useFocusReturn(open);
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-overlay animate-fade" />
-        <AlertDialog.Content className="fixed top-[20vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-lg border border-line bg-surface p-5 shadow-pop animate-pop outline-none">
+        <AlertDialog.Content
+          onCloseAutoFocus={giveFocusBack}
+          className="fixed top-[20vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-lg border border-line bg-surface p-5 shadow-pop animate-pop outline-none"
+        >
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-1 text-sm text-muted">{children}</AlertDialog.Description>
           <div className="mt-5 flex flex-row-reverse gap-2">
@@ -135,7 +171,9 @@ export function Menu({
               <DropdownMenu.Item
                 key={item.label}
                 disabled={item.disabled}
-                onSelect={item.onSelect}
+                // An item can open a dialog. The menu closes first and gives the focus back to its
+                // button. The dialog then takes the focus, and gives it back to that button when it closes.
+                onSelect={() => window.setTimeout(item.onSelect, 20)}
                 className={cn(
                   "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none max-md:h-10",
                   "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-fill",

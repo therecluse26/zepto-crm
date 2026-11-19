@@ -222,3 +222,11 @@
 @utility animate-fade {
   animation: fade-in 120ms ease-out;
 }
+
+/* A row that scrolls sideways without a visible bar: the tabs of a list. */
+@utility scroll-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

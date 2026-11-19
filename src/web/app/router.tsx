@@ -5,9 +5,11 @@ import { DealPage, DealsPage } from "../features/deals/pages";
 import { HomePage } from "../features/home/HomePage";
 import { PeoplePage, PersonPage } from "../features/people/pages";
 import { parseListSearch, type ListSearch } from "../features/records/RecordListPage";
+import { FieldsSettings } from "../features/settings/FieldsSettings";
 import { MembersSettings } from "../features/settings/MembersSettings";
 import { PipelinesSettings } from "../features/settings/PipelinesSettings";
 import { SettingsLayout } from "../features/settings/SettingsLayout";
+import { TagsSettings } from "../features/settings/TagsSettings";
 import { TasksPage } from "../features/tasks/TasksPage";
 import { Shell } from "./Shell";
 
@@ -87,6 +89,16 @@ const pipelinesSettingsRoute = createRoute({
   path: "/pipelines",
   component: PipelinesSettings,
 });
+const fieldsSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/fields",
+  component: FieldsSettings,
+});
+const tagsSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/tags",
+  component: TagsSettings,
+});
 const membersSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/members",
@@ -102,7 +114,13 @@ const routeTree = rootRoute.addChildren([
   dealsRoute,
   dealRoute,
   tasksRoute,
-  settingsRoute.addChildren([settingsIndexRoute, pipelinesSettingsRoute, membersSettingsRoute]),
+  settingsRoute.addChildren([
+    settingsIndexRoute,
+    pipelinesSettingsRoute,
+    fieldsSettingsRoute,
+    tagsSettingsRoute,
+    membersSettingsRoute,
+  ]),
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

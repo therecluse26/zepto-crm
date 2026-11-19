@@ -18,6 +18,7 @@ import {
   shortUrl,
 } from "../../lib/format";
 import { recordPath } from "../../lib/records";
+import { useCreateTag } from "../../lib/workspace";
 import type { Change, FieldModel, RecordLink } from "./fields";
 
 type Variant = "cell" | "row";
@@ -297,14 +298,25 @@ function MultiEditor({
   anchor: ReactNode;
 }) {
   const [draft, setDraft] = useState(initial);
+  const createTag = useCreateTag();
+  const tags = field.kind === "tags";
   return (
     <PickerPopover open onOpenChange={(open) => !open && onClose(draft)} anchor={anchor}>
       <MultiPickList
         options={options}
         selected={draft}
         onChange={setDraft}
-        placeholder={`Find in ${field.label.toLowerCase()}…`}
-        empty={field.kind === "tags" ? "The workspace has no tags yet." : "This field has no options."}
+        placeholder={tags ? "Find or create a tag…" : `Find in ${field.label.toLowerCase()}…`}
+        empty={
+          tags ? "The workspace has no tags yet. Type a name to create one." : "This field has no options."
+        }
+        createWord="tag"
+        onCreate={
+          tags
+            ? (name) =>
+                createTag.mutate({ name }, { onSuccess: (tag) => setDraft((ids) => [...ids, tag.id]) })
+            : undefined
+        }
       />
     </PickerPopover>
   );

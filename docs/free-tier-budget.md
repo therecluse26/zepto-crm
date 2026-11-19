@@ -184,6 +184,17 @@ What the ceilings mean:
 - The deal board reads the open deals of one pipeline, 1,000 at most.
 - The list of finished tasks has no index. It reads all finished tasks of the selected owner.
 
+### Costs of the workspace configuration
+
+| Action                                  | Rows written                          |
+| --------------------------------------- | ------------------------------------- |
+| Create, change or delete a custom field | 2 (the field and one audit row)       |
+| Create or change a tag                  | 2                                     |
+| Delete a tag                            | 2 for each record that has it, plus 2 |
+| Create, change or delete a saved view   | 1                                     |
+
+The session request reads the saved views of the caller and the shared views: 200 rows at most.
+
 ## How far the free plan goes
 
 <!-- ESTIMATE:START -->
