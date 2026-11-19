@@ -5,12 +5,7 @@ server, no seat limit, no record cap and no feature gate. On the Cloudflare free
 
 ![The deals board](docs/images/deals-board.png)
 
-<!--
-  TODO for the owner: replace OWNER/REPO in the link below with the public GitHub or GitLab address of
-  this repository. The button works only for a public repository.
--->
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/REPO)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/therecluse26/zepto-crm)
 
 ## What you get
 

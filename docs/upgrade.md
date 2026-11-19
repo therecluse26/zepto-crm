@@ -15,7 +15,7 @@ So an upgrade has two steps: bring the new commits into your copy, then push.
 ```sh
 git clone https://github.com/YOUR-ACCOUNT/YOUR-COPY.git
 cd YOUR-COPY
-git remote add upstream https://github.com/OWNER/REPO.git   # the original project
+git remote add upstream https://github.com/therecluse26/zepto-crm.git   # the original project
 git pull upstream main
 git push
 ```
