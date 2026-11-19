@@ -186,6 +186,58 @@ sanitising in the Worker does not fit in 10 ms of CPU time.
 
 **Reason:** `wrangler d1 export` does not support databases with FTS5 tables.
 
+## Interface
+
+### D-60 The name column opens the record; other cells edit in place
+
+In a table, a click on the name opens the record. A click on another cell edits the value. The name is
+edited on the record page. **Reason:** one click target must do one thing.
+
+### D-61 Lists show no total count
+
+**Reason:** a count reads every row it counts (see the budget document). A list shows its rows and loads
+more rows when the user scrolls.
+
+### D-62 A new record does not open automatically
+
+The create dialog closes and a message with an "Open" button shows. **Reason:** a user who adds several
+records stays on the list.
+
+### D-63 A finished task stays visible until the list loads again
+
+It shows with a line through it. **Reason:** the user can undo a wrong click.
+
+### D-64 Any member can edit or delete any note, call or meeting
+
+The audit log keeps the text from before the change. **Reason:** a small team corrects its shared records. An owner who wants
+"author only" must add one check in `src/worker/services/timeline.ts`.
+
+### D-65 Board positions are fractional numbers; the last write wins
+
+One drag writes one row. Two users who move the same deal at the same time get the result of the later
+request. After very many drags between the same two cards, two positions can become equal. The order of those two
+cards is then not fixed.
+
+### D-66 On the board, Space moves a deal and Enter opens it
+
+A deal card is one control with no link inside. **Reason:** a link inside a draggable control fails the
+accessibility check and confuses a screen reader.
+
+### D-67 Single-choice editors use the select control of the browser
+
+**Reason:** it works with the keyboard, a screen reader and a phone with no extra code. The owner can
+replace it with a custom control later.
+
+### D-68 Tables have no virtual scrolling
+
+A table adds 50 rows for each scroll step. **Reason:** the code is simple and the browser search works.
+A user who scrolls through many thousands of rows in one session will see the page slow down.
+
+### D-69 The deal table sorts by name only for fewer than 1,000 deals
+
+Deals have no index on the name. **Reason:** each index costs one more row written for each deal. See
+D-30.
+
 ## Tooling
 
 ### D-50 TypeScript 6.0, not 7.0

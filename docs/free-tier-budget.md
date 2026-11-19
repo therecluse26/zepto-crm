@@ -163,6 +163,27 @@ What the numbers show:
 
 <!-- MEASURED:END -->
 
+### Read ceilings of the list screens
+
+`tests/records.test.ts` loads 2,500 people and fails when a request reads more rows than its ceiling.
+
+| Request                                                         | Ceiling (rows read) |
+| --------------------------------------------------------------- | ------------------- |
+| First load of the app (`GET /api/bootstrap`)                    | 20                  |
+| One page of 50 records in an indexed order (name, created date) | 110                 |
+| The same page with a filter that few rows match                 | 2,300               |
+| A list of fewer than 1,000 records in any order                 | 400 for 150 records |
+| A sort on a non-indexed field with more than 1,000 candidates   | refused (HTTP 422)  |
+
+What the ceilings mean:
+
+- A page with a filter stops after it reads about 2,000 candidate rows. The API then returns the rows it
+  found and `partial: true`. The next page continues from that place.
+- The worst list request costs about 2,300 rows read. The free plan allows 5 million each day. That is
+  about 2,000 worst-case list requests each day, or about 45,000 plain pages.
+- The deal board reads the open deals of one pipeline, 1,000 at most.
+- The list of finished tasks has no index. It reads all finished tasks of the selected owner.
+
 ## How far the free plan goes
 
 <!-- ESTIMATE:START -->

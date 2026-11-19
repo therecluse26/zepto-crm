@@ -149,6 +149,10 @@ export function errorResponse(c: Context, err: unknown): Response {
     );
   }
   const message = err instanceof Error ? err.message : String(err);
+  // Two requests wrote the same unique value at the same time. The second one gets this answer.
+  if (/UNIQUE constraint failed/i.test(message)) {
+    return c.json({ error: { code: "conflict", message: "A record with this value exists already" } }, 409);
+  }
   // D1 returns this kind of error when a daily limit of the free plan is reached.
   if (/daily|quota|limit exceeded|exceeded.*limit/i.test(message) && /D1/i.test(message)) {
     return c.json(

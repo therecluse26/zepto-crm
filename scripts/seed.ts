@@ -231,7 +231,7 @@ function addPerson(company: (typeof companies)[number] | null, createdAt: number
 }
 for (const c of companies) {
   const n = int(1, 5);
-  for (let i = 0; i < n; i++) addPerson(c, c.createdAt + int(0, 20) * DAY * rnd());
+  for (let i = 0; i < n; i++) addPerson(c, Math.min(NOW - 3_600_000, c.createdAt + int(0, 20) * DAY * rnd()));
 }
 while (people.length < 420) addPerson(null, daysAgo(int(1, 300)));
 

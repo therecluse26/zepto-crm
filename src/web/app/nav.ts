@@ -1,4 +1,4 @@
-import { Home, type LucideIcon } from "lucide-react";
+import { Building2, CircleDollarSign, Home, ListTodo, Settings, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -6,9 +6,16 @@ export interface NavItem {
   icon: LucideIcon;
   /** The second key of the "go to" shortcut: `g` then this key. */
   key: string;
-  /** Shown in the bottom bar at phone width. Other items are in the "More" sheet. */
+  /** Shown in the bottom bar at phone width. Other items are in the "More" menu. */
   primary?: boolean;
 }
 
 /** The main sections of the app. The sidebar, the bottom bar and the command palette read this list. */
-export const NAV: NavItem[] = [{ to: "/", label: "Home", icon: Home, key: "h", primary: true }];
+export const NAV: NavItem[] = [
+  { to: "/", label: "Home", icon: Home, key: "h", primary: true },
+  { to: "/people", label: "People", icon: Users, key: "p", primary: true },
+  { to: "/companies", label: "Companies", icon: Building2, key: "c" },
+  { to: "/deals", label: "Deals", icon: CircleDollarSign, key: "d", primary: true },
+  { to: "/tasks", label: "Tasks", icon: ListTodo, key: "t", primary: true },
+  { to: "/settings", label: "Settings", icon: Settings, key: "s" },
+];

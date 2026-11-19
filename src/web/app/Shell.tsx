@@ -1,26 +1,78 @@
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Moon, Sun } from "lucide-react";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Keyboard, Menu as MenuIcon, Moon, Search, Sun } from "lucide-react";
+import { useEffect } from "react";
 import { PRODUCT_NAME } from "../../shared/config";
-import { IconButton } from "../components/Button";
+import type { Entity } from "../../shared/config";
+import { Avatar } from "../components/Bits";
+import { IconButton, Kbd } from "../components/Button";
+import { Menu } from "../components/Overlay";
+import { Toaster } from "../components/Toast";
 import { cn } from "../lib/cn";
+import { useHotkeys } from "../lib/hooks";
 import { useTheme } from "../lib/theme";
+import { CommandPalette } from "./CommandPalette";
+import { CreateDialogs } from "./CreateDialogs";
 import { NAV } from "./nav";
-import { useMe } from "./session";
+import { useBoot } from "./session";
+import { ShortcutHelp } from "./ShortcutHelp";
+import { openCreate, openPalette, setHelp } from "./ui-store";
 
 function isActive(pathname: string, to: string): boolean {
   return to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
 }
 
+/** What `c` creates in each section. */
+const CREATE_BY_SECTION: Record<string, Entity | "task"> = {
+  people: "person",
+  companies: "company",
+  deals: "deal",
+  tasks: "task",
+};
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 export function Shell() {
-  const me = useMe();
+  const boot = useBoot();
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [theme, toggleTheme] = useTheme();
-  const initials = me.user.name
-    .split(/\s+/)
-    .map((part) => part.charAt(0))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const section = pathname.split("/")[1] ?? "";
+
+  // The palette shortcut has a modifier key, so it works in a text field too.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openPalette();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useHotkeys([
+    { keys: "/", run: () => openPalette() },
+    { keys: "?", run: () => setHelp(true) },
+    {
+      keys: "c",
+      run: () => {
+        if (!boot.canWrite) return;
+        const kind = CREATE_BY_SECTION[section];
+        if (kind) openCreate(kind);
+        else openPalette("New ");
+      },
+    },
+    ...NAV.map((item) => ({ keys: `g ${item.key}`, run: () => void navigate({ to: item.to }) })),
+  ]);
+
+  // Move the focus to the page after a navigation, so a keyboard user starts at the new content.
+  useEffect(() => {
+    document.title = `${NAV.find((item) => isActive(pathname, item.to))?.label ?? "Page"} · ${PRODUCT_NAME}`;
+  }, [pathname]);
+
+  const more = NAV.filter((item) => !item.primary);
+  const themeLabel = theme === "dark" ? "Use the light theme" : "Use the dark theme";
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
 
   return (
     <div className="flex h-dvh">
@@ -40,12 +92,26 @@ export function Shell() {
           <span className="flex size-5 items-center justify-center rounded-[5px] bg-accent text-2xs font-bold text-accent-fg">
             {PRODUCT_NAME.charAt(0).toUpperCase()}
           </span>
-          <span className="truncate font-semibold tracking-tight">{PRODUCT_NAME}</span>
-          {me.environment === "development" && (
+          <span className="truncate font-semibold tracking-tight">{boot.workspace.name || PRODUCT_NAME}</span>
+          {boot.environment === "development" && (
             <span className="ml-auto rounded-sm bg-warning-soft px-1.5 text-2xs font-medium text-warning">
               dev
             </span>
           )}
+        </div>
+        <div className="px-2 pb-2">
+          <button
+            type="button"
+            onClick={() => openPalette()}
+            className="flex h-8 w-full items-center gap-2.5 rounded-md border border-line bg-surface px-2 text-sm text-subtle hover:border-line-strong hover:text-muted"
+          >
+            <Search aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            <span className="flex-1 text-left">Search</span>
+            <span aria-hidden className="flex gap-0.5">
+              <Kbd>{isMac ? "⌘" : "Ctrl"}</Kbd>
+              <Kbd>K</Kbd>
+            </span>
+          </button>
         </div>
         <ul className="flex-1 space-y-px overflow-y-auto px-2 py-1 scroll-thin">
           {NAV.map((item) => {
@@ -67,30 +133,30 @@ export function Shell() {
             );
           })}
         </ul>
-        <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-          <span
-            aria-hidden
-            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xs font-semibold text-accent-text"
-          >
-            {initials}
-          </span>
+        <div className="flex items-center gap-2 border-t border-line py-2 pr-2 pl-3">
+          <Avatar name={boot.user.name} size="md" className="bg-accent-soft text-accent-text" />
           <div className="min-w-0 flex-1 leading-4">
-            <div className="truncate text-sm font-medium">{me.user.name}</div>
+            <div className="truncate text-sm font-medium">{boot.user.name}</div>
             <div className="truncate text-xs text-subtle">
-              {me.user.role === "admin" ? "Admin" : "Member"}
+              {boot.user.role === "admin" ? "Admin" : "Member"}
+              {!boot.canWrite && " · read only"}
             </div>
           </div>
-          <IconButton
-            label={theme === "dark" ? "Use the light theme" : "Use the dark theme"}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          <IconButton label="Keyboard shortcuts" onClick={() => setHelp(true)}>
+            <Keyboard className="size-4" />
+          </IconButton>
+          <IconButton label={themeLabel} onClick={toggleTheme}>
+            <ThemeIcon className="size-4" />
           </IconButton>
         </div>
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none scroll-thin">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="relative min-h-0 flex-1 overflow-y-auto outline-none scroll-thin"
+        >
           <Outlet />
         </main>
 
@@ -116,20 +182,38 @@ export function Shell() {
               </Link>
             );
           })}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted"
-          >
-            {theme === "dark" ? (
-              <Sun aria-hidden className="size-5" strokeWidth={1.75} />
-            ) : (
-              <Moon aria-hidden className="size-5" strokeWidth={1.75} />
-            )}
-            Theme
-          </button>
+          <Menu
+            trigger={
+              <button
+                type="button"
+                className={cn(
+                  "flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium",
+                  more.some((item) => isActive(pathname, item.to)) ? "text-accent-text" : "text-muted",
+                )}
+              >
+                <MenuIcon aria-hidden className="size-5" strokeWidth={1.75} />
+                More
+              </button>
+            }
+            items={[
+              { label: "Search", icon: <Search className="size-4" />, onSelect: () => openPalette() },
+              "separator",
+              ...more.map((item) => ({
+                label: item.label,
+                icon: <item.icon className="size-4" />,
+                onSelect: () => void navigate({ to: item.to }),
+              })),
+              "separator",
+              { label: themeLabel, icon: <ThemeIcon className="size-4" />, onSelect: toggleTheme },
+            ]}
+          />
         </nav>
       </div>
+
+      <CommandPalette />
+      <CreateDialogs />
+      <ShortcutHelp />
+      <Toaster />
     </div>
   );
 }

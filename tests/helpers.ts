@@ -134,3 +134,46 @@ export async function testCtx(who: Role | Principal = "admin", deps: Partial<Dep
 export function asUser(ctx: TestCtx, user: User, scope: "full" | "read" = "full"): TestCtx {
   return { ...ctx, principal: { kind: "user", user, via: "access", scope } };
 }
+
+/** Reads the rows that a block of work cost, from the meter of the context. */
+export async function cost(
+  ctx: Ctx,
+  work: () => Promise<unknown>,
+): Promise<{ read: number; written: number }> {
+  const before = { ...ctx.db.meter };
+  await work();
+  return {
+    read: ctx.db.meter.rowsRead - before.rowsRead,
+    written: ctx.db.meter.rowsWritten - before.rowsWritten,
+  };
+}
+
+/** Inserts many people with one statement. Tests of the list engine need a large table. */
+export async function bulkPeople(
+  ctx: Ctx,
+  count: number,
+  make?: (i: number) => Record<string, unknown>,
+): Promise<void> {
+  const now = ctx.clock.now();
+  for (let start = 0; start < count; start += 500) {
+    const rows = Array.from({ length: Math.min(500, count - start) }, (_, k) => {
+      const i = start + k;
+      return {
+        id: uuidv7(now),
+        firstName: `First${String(i).padStart(5, "0")}`,
+        lastName: `Last${String(i).padStart(5, "0")}`,
+        email: `p${i}@bulk.example`,
+        title: i % 10 === 0 ? "Manager" : "Engineer",
+        ...make?.(i),
+      };
+    });
+    await ctx.db.run(
+      sql`INSERT INTO people (id, firstName, lastName, sortName, email, title, companyId, custom, tagIds, createdAt, updatedAt)
+          SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.firstName'), json_extract(j.value, '$.lastName'),
+            lower(json_extract(j.value, '$.lastName') || ' ' || json_extract(j.value, '$.firstName')),
+            json_extract(j.value, '$.email'), json_extract(j.value, '$.title'), json_extract(j.value, '$.companyId'),
+            COALESCE(json_extract(j.value, '$.custom'), '{}'), '[]', ${now}, ${now}
+          FROM json_each(${JSON.stringify(rows)}) AS j`,
+    );
+  }
+}
