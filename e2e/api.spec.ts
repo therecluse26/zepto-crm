@@ -149,6 +149,26 @@ test("a revoked token stops at once", async ({ page, request }) => {
   await expect(client.connect(transport)).rejects.toThrow();
 });
 
+test("the audit log shows each change with its user", async ({ page }) => {
+  await page.goto("/settings/audit");
+  await appReady(page);
+  const log = page.getByRole("list", { name: "Audit log" });
+  await expect(
+    log.getByRole("listitem").filter({ hasText: `API token revoked: ${tokenName}` }),
+  ).toContainText("Ada Okafor");
+  await expect(
+    log.getByRole("listitem").filter({ hasText: `API token created: ${tokenName}` }),
+  ).toBeVisible();
+  // The work of the MCP tool is in the log, with a link to the person.
+  const made = log
+    .getByRole("listitem")
+    .filter({ hasText: `Mcp Made${stamp}` })
+    .last();
+  await expect(made).toContainText("created this person");
+  await made.getByRole("link", { name: `Mcp Made${stamp}` }).click();
+  await expect(page.getByRole("heading", { name: `Mcp Made${stamp}` })).toBeVisible();
+});
+
 for (const theme of THEMES) {
   test(`the API tokens page has no WCAG AA defect that axe can find, ${theme}`, async ({ page }) => {
     await useTheme(page, theme);
@@ -187,6 +207,10 @@ for (const theme of THEMES) {
     await check("revoke dialog");
     await page.getByRole("alertdialog").getByRole("button", { name: "Revoke token" }).click();
     await expect(page.getByRole("button", { name: `Revoke: ${name}` })).toHaveCount(0);
+
+    await page.goto("/settings/audit");
+    await page.getByRole("list", { name: "Audit log" }).getByRole("listitem").first().waitFor();
+    await check("audit log");
     expect(all).toEqual([]);
   });
 }

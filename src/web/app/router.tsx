@@ -10,6 +10,7 @@ import { PeoplePage, PersonPage } from "../features/people/pages";
 import { parseListSearch, type ListSearch } from "../features/records/RecordListPage";
 import { EmailSettings } from "../features/settings/EmailSettings";
 import { FieldsSettings } from "../features/settings/FieldsSettings";
+import { AuditSettings } from "../features/settings/AuditSettings";
 import { LeadFormsSettings } from "../features/settings/LeadFormsSettings";
 import { TokensSettings } from "../features/settings/TokensSettings";
 import { MembersSettings } from "../features/settings/MembersSettings";
@@ -140,6 +141,11 @@ const tokensSettingsRoute = createRoute({
   path: "/tokens",
   component: TokensSettings,
 });
+const auditSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/audit",
+  component: AuditSettings,
+});
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -163,6 +169,7 @@ const routeTree = rootRoute.addChildren([
     leadFormsSettingsRoute,
     webhooksSettingsRoute,
     tokensSettingsRoute,
+    auditSettingsRoute,
   ]),
 ]);
 

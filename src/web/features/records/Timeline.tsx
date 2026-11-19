@@ -320,6 +320,21 @@ function subject(item: TimelineItem): { entity: Entity; id: string; name: string
 
 const NOUN: Record<Entity, string> = { person: "person", company: "company", deal: "deal" };
 
+/** One entry as a short sentence, for a list outside a record page: the audit log. */
+export function entrySummary(
+  item: TimelineItem,
+  boot: Boot,
+): { actor: string; text: ReactNode; about: { entity: Entity; id: string; name: string } | null } {
+  const source = typeof item.data?.source === "string" ? SOURCES[item.data.source] : undefined;
+  const actor =
+    item.actorId && item.data?.source !== "cal.com"
+      ? (boot.userById(item.actorId)?.name ?? "A user")
+      : (source ?? "The system");
+  const about = subject(item);
+  const text = item.kind in VERBS ? verbOf(item) : systemText(item, boot, about?.entity ?? "person");
+  return { actor, text, about };
+}
+
 function systemText(item: TimelineItem, boot: Boot, about: Entity): ReactNode {
   const data = item.data ?? {};
   switch (item.kind) {

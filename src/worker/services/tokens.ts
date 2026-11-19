@@ -142,7 +142,7 @@ export const createToken = defineService({
     await ctx.db.batch([
       sql`INSERT INTO api_tokens (id, userId, name, hash, scope, createdAt)
           VALUES (${id}, ${userId}, ${input.name}, ${await sha256Hex(secret)}, ${input.scope}, ${now})`,
-      auditInsert(ctx, "token_created", `Created the API token ${input.name}`, {
+      auditInsert(ctx, "token_created", `API token created: ${input.name}`, {
         tokenId: id,
         scope: input.scope,
       }),
@@ -175,7 +175,7 @@ export const revokeToken = defineService({
     if (!row || (row.userId !== userId && !isAdmin(ctx.principal))) throw notFound("The API token");
     await ctx.db.batch([
       sql`UPDATE api_tokens SET revokedAt = ${ctx.clock.now()} WHERE id = ${id}`,
-      auditInsert(ctx, "token_revoked", `Revoked the API token ${row.name}`, {
+      auditInsert(ctx, "token_revoked", `API token revoked: ${row.name}`, {
         tokenId: id,
         userId: row.userId,
       }),

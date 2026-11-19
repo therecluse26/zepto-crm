@@ -50,16 +50,23 @@ function writeCap(value: string | undefined): number {
   return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : IMPORT_DAILY_WRITE_CAP;
 }
 
+/**
+ * A team domain of Cloudflare Access. Any other value counts as "not configured", so a placeholder
+ * that someone typed into the deploy form gives the setup page, and no other host can be the issuer.
+ */
+const TEAM_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.cloudflareaccess\.com$/;
+
 export function loadConfig(env: Partial<AppEnv>): AppConfig {
   const environment = env.ENVIRONMENT === "development" ? "development" : "production";
 
   let access: AccessConfig | null = null;
   const domain = (env.ACCESS_TEAM_DOMAIN ?? "")
     .trim()
+    .toLowerCase()
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "");
   const aud = (env.ACCESS_AUD ?? "").trim();
-  if (domain && aud) {
+  if (TEAM_DOMAIN.test(domain) && aud) {
     const issuer = `https://${domain}`;
     access = { issuer, aud, certsUrl: `${issuer}/cdn-cgi/access/certs` };
   }

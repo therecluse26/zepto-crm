@@ -1,0 +1,239 @@
+# crm
+
+A CRM for a small team that the team hosts in its own Cloudflare account. It has one deploy button, no
+server, no seat limit, no record cap and no feature gate. On the Cloudflare free plan it costs nothing.
+
+![The deals board](docs/images/deals-board.png)
+
+<!--
+  TODO for the owner: replace OWNER/REPO in the link below with the public GitHub or GitLab address of
+  this repository. The button works only for a public repository.
+-->
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/REPO)
+
+## What you get
+
+- **People, companies and deals**, linked to each other, with custom fields and tags.
+- **Pipelines** with your own stages. A board and a table for deals. Won and lost with a reason.
+- **A timeline** on each record: notes, calls, meetings, emails and each change.
+- **Tasks** with due dates and owners.
+- **Table views** with filters, sort, column choice and saved views.
+- **Search** across people, companies, deals and notes.
+- **CSV import** with column mapping and duplicate control. **CSV export** of each view.
+- **Merge** of two duplicates. The timeline of both stays.
+- **A dashboard**: open pipeline, won deals, activity for each member.
+- **Email logging**: put the address of the CRM in Bcc, or forward an email to it.
+- **Lead capture**: a form on your website creates a person.
+- **Webhooks**: inbound (with a Cal.com adapter) and outbound (signed).
+- **A REST API and an MCP server**, so scripts and AI assistants can work in the CRM.
+- **Two roles** (admin, member), an audit log, light and dark themes, keyboard shortcuts, a phone layout.
+
+One deployment is for one team.
+
+## What it costs
+
+The CRM uses one Cloudflare Worker, one D1 database and one Cron Trigger. All three are in the free plan.
+
+| Limit of the free plan | Value                  | What it means                                                                                   |
+| ---------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Worker requests        | 100,000 each day       | Enough for a team of tens of people. The files of the web app do not count.                     |
+| Database rows written  | 100,000 each day       | About 20,000 edits each day. A large import pauses at 80,000 and continues the next day.        |
+| Database rows read     | 5 million each day     | Lists read one page at a time.                                                                  |
+| Database size          | 500 MB                 | Measured: 50,000 people use about 16 MB. Timeline entries and stored emails use the most space. |
+| CPU time               | 10 ms for each request | Not measurable on a local computer. See "What is not verified".                                 |
+
+Sign-in uses Cloudflare Access on the Zero Trust Free plan. Cloudflare asks for payment details when you
+start Zero Trust, and states that it does not charge them on the free plan.
+
+[docs/free-tier-budget.md](docs/free-tier-budget.md) has every limit, the measured cost of each action and
+what happens when a limit is reached.
+
+## Deploy
+
+You need a Cloudflare account. A domain in that account is optional for the CRM itself. Inbound email
+needs a domain that uses Cloudflare DNS. See the table in "Set up Cloudflare Access".
+
+1. Select the **Deploy to Cloudflare** button.
+2. Cloudflare copies the repository into your GitHub or GitLab account and creates the D1 database.
+3. Cloudflare asks for two secrets: `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Leave them empty for now. If
+   the page does not accept an empty value, enter `none` for each.
+4. Cloudflare builds and deploys. The deploy command applies the database migrations.
+5. Open the address of the Worker. You see the setup page. **The app serves no data until sign-in is set
+   up.** Continue with the next section.
+
+### Deploy from a terminal
+
+```sh
+pnpm install
+npx wrangler login
+pnpm build
+npx wrangler deploy     # the first time only: this creates the D1 database
+pnpm run deploy         # applies the migrations, then deploys
+```
+
+`wrangler deploy` writes the ID of the new database into `wrangler.jsonc`. Keep that change. The first
+plain `wrangler deploy` is necessary because the migration command needs a database that exists.
+
+## Set up Cloudflare Access
+
+Cloudflare Access is the sign-in of the CRM. The Worker checks the Access token on each request. Without
+the two secrets, the Worker **fails closed**: it serves a setup page and no data.
+
+There are two paths. Use path A if you have a domain in your Cloudflare account. Use path B if you have no
+domain.
+
+|                                                    | Path A: your own domain            | Path B: the `workers.dev` address      |
+| -------------------------------------------------- | ---------------------------------- | -------------------------------------- |
+| Cost                                               | The domain, if you do not have one | Nothing                                |
+| The CRM in the browser                             | Yes                                | Yes                                    |
+| REST API, MCP server, lead forms, inbound webhooks | Yes                                | Not confirmed. See the note in path B. |
+| Inbound email                                      | Yes                                | No. Email Routing needs a domain.      |
+
+### Path A: your own domain
+
+**1. Put the Worker on your domain.** In the Cloudflare dashboard, open **Workers & Pages**, select the
+Worker, then **Settings → Domains & Routes**. Add a custom domain, for example `crm.example.com`. Then
+switch off the `workers.dev` address on the same page, so that no address is without Access.
+
+**2. Create the Access application.**
+
+1. Open **Zero Trust → Access controls → Applications**. The first time, Cloudflare asks for a team name
+   and for payment details. Select the **Free** plan.
+2. Select **Create new application**, then **Self-hosted and private**.
+3. Add the public hostname of the CRM: `crm.example.com`, with an empty path.
+4. Add a policy with the action **Allow**. Include the people of your team, for example by email address
+   or by email domain.
+5. Save the application.
+
+Each person who passes this policy can use the CRM. The first person who signs in becomes the admin.
+
+**3. Let API clients reach `/ext/`.** The REST API, the MCP server, lead forms and inbound webhooks are
+below `/ext/`. They do not sign in through Access. The Worker checks an API token, a form key or a
+signature there. If you do not need these items, do not do this step.
+
+1. Create a second self-hosted application.
+2. Use the same hostname, with the path `ext/*`.
+3. Add a policy with the action **Bypass** that includes **Everyone**.
+
+Cloudflare uses the more specific path first, so only the addresses below `/ext/` are open. Do not add a
+Bypass policy to the first application.
+
+**4. Give the two values to the Worker.**
+
+1. Open the first application, select **Edit**, and copy the **Application Audience (AUD) Tag** from
+   **Additional settings**.
+2. Find your team name in **Zero Trust → Settings**. Your team domain is
+   `https://<team name>.cloudflareaccess.com`.
+3. Open **Workers & Pages**, select the Worker, then **Settings → Variables and Secrets**. Add two secrets:
+
+   | Secret               | Value                                      |
+   | -------------------- | ------------------------------------------ |
+   | `ACCESS_TEAM_DOMAIN` | `https://<team name>.cloudflareaccess.com` |
+   | `ACCESS_AUD`         | the AUD tag                                |
+
+4. Open the CRM again. Cloudflare asks you to sign in, and then the CRM opens.
+
+The Worker accepts a team domain only when it ends with `.cloudflareaccess.com`. With any other value,
+the Worker shows the setup page.
+
+### Path B: the `workers.dev` address
+
+1. Open **Workers & Pages**, select the Worker, then **Access**.
+2. Select **Protect this Worker behind Access**, then **All traffic**.
+3. Add a policy for the people of your team and select **Apply Access**. The first time, Cloudflare asks
+   for a team name and for payment details. Select the **Free** plan.
+4. Do step 4 of path A. The application that Cloudflare made is in **Zero Trust → Access controls →
+   Applications**.
+
+Nobody has tested this path with this project. The Cloudflare documentation does not say where this path
+shows the AUD tag; step 4 is the best known place. The documentation also does not confirm a Bypass rule
+for `/ext/*` on a `workers.dev` address. Without that rule, Access stops API clients before they reach
+the Worker.
+
+### Optional variables
+
+| Variable                 | Meaning                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `ADMIN_EMAILS`           | Addresses that become admins, with commas between them. Without it, the first user becomes the admin.   |
+| `IMPORT_DAILY_WRITE_CAP` | Rows that imports can write in one day. Default: `80000`. Use `0` on the paid plan to remove the limit. |
+
+### Sign out
+
+The **Sign out** control in the app opens `/cdn-cgi/access/logout`. Cloudflare Access ends the session
+there.
+
+## Set up inbound email (optional)
+
+A member puts the address of the CRM in the Bcc line of an email to a customer, or forwards an email from
+a customer to it. The CRM puts the email on the timeline of the person with the same address.
+
+1. The domain must use Cloudflare DNS. Email Routing has no cost.
+2. In the Cloudflare dashboard, open **Compute → Email Service → Email Routing** and select the domain.
+   Follow the steps that add the DNS records.
+3. Open **Routing Rules** and select **Create routing rule**.
+4. Enter an address, for example `crm@example.com`. Select the action **Send to a Worker** and select the
+   Worker of the CRM.
+5. Tell your team the address.
+
+The CRM accepts email only from the address of an active user. It keeps the text, and it keeps no
+attachment. The page **Settings → Email** in the app shows the rules.
+
+## Lead forms, webhooks, API tokens
+
+An admin sets these up in the app, below **Settings**. Each page shows the address and the secret to use.
+
+- **Lead forms** give you HTML for your website.
+- **Webhooks** connect Cal.com and other systems.
+- **API tokens** are for each member. See [docs/api-reference.md](docs/api-reference.md) for each REST
+  route and each MCP tool.
+
+## Run it on your computer
+
+You need Node 22 or later and pnpm. You do not need a Cloudflare account.
+
+```sh
+pnpm install
+pnpm dev:setup     # writes .dev.vars with the local sign-in bypass
+pnpm db:migrate    # creates the local D1 database
+pnpm seed          # optional: demo data
+pnpm dev           # builds the web app and starts wrangler dev on http://localhost:8787
+```
+
+The local sign-in bypass works only when three things are true: `ENVIRONMENT` is `development`,
+`DEV_AUTH_BYPASS` is `true`, and the address is `localhost`. It cannot work on a deployed Worker.
+
+| Command             | What it does                                                 |
+| ------------------- | ------------------------------------------------------------ |
+| `pnpm check`        | Type check, ESLint, Prettier, API reference check, Vitest    |
+| `pnpm e2e`          | Playwright tests against `wrangler dev`                      |
+| `pnpm screenshots`  | Screenshots of each main screen into `artifacts/screenshots` |
+| `pnpm seed --large` | Demo data plus 50,000 people, to measure costs               |
+| `pnpm docs:api`     | Writes `docs/api-reference.md` again                         |
+
+## What is not verified
+
+This project was built and tested on a local computer only. These items need a real Cloudflare account,
+and nobody has tested them yet:
+
+- The deploy button and the first deploy. The Cloudflare documentation is not clear about a D1 binding
+  that has no `database_id`. If the button fails there, run `npx wrangler d1 create crm`, put the ID into
+  `wrangler.jsonc` as `database_id`, and push.
+- Sign-in through a real Cloudflare Access application, the `/ext/*` bypass, and the Sign out control.
+- Inbound email through real Email Routing, and a real Cal.com webhook.
+- CPU time. The free plan allows 10 ms for each request. Local `wrangler dev` has no CPU limit.
+- The row counts that Cloudflare bills. Local D1 reports the same counters, with the same engine.
+
+If you deploy it, please report what you find.
+
+## More documents
+
+- [docs/architecture.md](docs/architecture.md): how it is built.
+- [docs/upgrade.md](docs/upgrade.md): how to update, back up and restore.
+- [docs/api-reference.md](docs/api-reference.md): the REST API and the MCP server.
+- [docs/free-tier-budget.md](docs/free-tier-budget.md): limits and measured costs.
+- [docs/decisions.md](docs/decisions.md): each choice and its reason.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../src/worker/http/app";
 import { apiRoutes } from "../src/worker/http/routes";
 import { MCP_TOOLS } from "../src/worker/mcp/server";
+import { listAudit } from "../src/worker/services/audit";
 import { createPerson } from "../src/worker/services/people";
+import { createTag } from "../src/worker/services/tags";
+import { createActivity } from "../src/worker/services/timeline";
 import { createPipeline } from "../src/worker/services/pipelines";
 import { authenticateToken, createToken, listTokens, revokeToken } from "../src/worker/services/tokens";
 import { asUser, cost, fakeClock, fakeExecution, makeUser, testCtx, testDeps } from "./helpers";
@@ -403,5 +406,60 @@ describe("MCP server", () => {
       fakeExecution(),
     );
     expect(get.status).toBe(405);
+  });
+});
+
+describe("audit log", () => {
+  it("lists every change, newest first, for an admin only", async () => {
+    const ctx = await testCtx("admin");
+    const person = await createPerson(ctx, { firstName: "Grace", lastName: "Hopper" });
+    await createActivity(ctx, {
+      kind: "note",
+      entity: "person",
+      recordId: person.id,
+      body: "A private note.",
+    });
+    await createTag(ctx, { name: "VIP", color: "blue" });
+    await createToken(ctx, { name: "Script" });
+
+    const all = await listAudit(ctx, {});
+    expect(all.items.map((item) => item.kind)).toEqual([
+      "audit.token_created",
+      "audit.tag_created",
+      "note",
+      "created",
+    ]);
+    expect(all.nextCursor).toBeNull();
+    expect(all.items[0]?.title).toBe("API token created: Script");
+    expect(all.items[2]).toMatchObject({ personId: person.id, personName: "Grace Hopper", body: null });
+    // The text of a note and the secret of a token are not in the log.
+    expect(JSON.stringify(all)).not.toContain("A private note.");
+    expect(JSON.stringify(all)).not.toContain("crm_");
+
+    const member = asUser(ctx, await makeUser("member"));
+    await expect(listAudit(member, {})).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("reads one page at a time", async () => {
+    const ctx = await testCtx("admin");
+    for (let i = 0; i < 5; i++) await createPerson(ctx, { firstName: `P${i}` });
+    const first = await listAudit(ctx, { limit: 2 });
+    expect(first.items).toHaveLength(2);
+    const second = await listAudit(ctx, { limit: 2, cursor: first.nextCursor ?? undefined });
+    const third = await listAudit(ctx, { limit: 2, cursor: second.nextCursor ?? undefined });
+    const names = [...first.items, ...second.items, ...third.items].map((item) => item.personName?.trim());
+    expect(names).toEqual(["P4", "P3", "P2", "P1", "P0"]);
+    expect(third.nextCursor).toBeNull();
+    // A page of 2 entries reads 3 rows of the log and one person for each row.
+    const used = await cost(ctx, () => listAudit(ctx, { limit: 2 }));
+    expect(used.read).toBeLessThanOrEqual(6);
+    expect(used.written).toBe(0);
+  });
+
+  it("is a route for an admin and not for a member", async () => {
+    const admin = await setup("read", "admin");
+    expect((await admin.call("GET", "/ext/api/v1/audit")).status).toBe(200);
+    const member = await setup("full", "member");
+    expect((await member.call("GET", "/ext/api/v1/audit")).status).toBe(403);
   });
 });

@@ -98,8 +98,16 @@ the account must complete a checkout step.
 Source: <https://developers.cloudflare.com/cloudflare-one/setup/>
 
 Zero Trust Free has no monthly cost. The setup asks for payment details; Cloudflare states that it does
-not charge them on the free plan. **Not confirmed from the documentation:** the seat limit of the free
-plan. It was 50 users in the past.
+not charge them on the free plan ("this step is still needed but you will not be charged").
+
+**Not confirmed from the product documentation:** the seat limit of the free plan. Checked again on
+2026-11-19: only a reference architecture page states it ("for free ... for up to 50 users",
+<https://developers.cloudflare.com/reference-architecture/architectures/sase/>).
+
+A self-hosted Access application needs a hostname in a zone of the account. A team with no domain can
+protect the `workers.dev` address instead
+(<https://developers.cloudflare.com/workers/configuration/cloudflare-access/>). See the README for what
+is confirmed for each path.
 
 ## Design rules that come from the budget
 
@@ -297,16 +305,21 @@ Measured on 2026-11-19 on local D1 with a temporary test.
 
 <!-- ESTIMATE:START -->
 
-First estimate, before measurement:
+Estimates. The record sizes are measured; the request numbers are not.
 
 - **Users:** about 25 to 50 active users. One active user makes about 400 API requests per day, so
   50 users use about 20,000 of the 100,000 daily requests.
-- **Records:** about 100,000 to 200,000 people in the 500 MB database. Stored emails use the most space.
+- **Records:** measured on 2026-11-19 with `pnpm seed --large`: 50,420 people use 16.3 MB with all indexes
+  and the search index. That is about 325 bytes for each person. A timeline entry with a short text uses
+  about 500 bytes with its indexes. So the 500 MB database holds about 1 million timeline entries. One
+  example that fits: 100,000 people with 8 timeline entries each (about 430 MB). Long notes and stored
+  emails use more space, and custom field values make a person larger.
 - **Writes:** one edit costs about 3 to 6 rows written, so the daily limit allows about 20,000 edits.
 - **Large imports:** measured: an import of 50,000 people takes 4 to 5 days on the free plan, because of
   the limit of 100,000 rows written per day. On the paid plan it takes minutes. See the table above.
 
-The first limits that a growing team meets are the database size and the Access seat limit.
+The first limits that a growing team meets are the database size and the Access seat limit. The size of
+the timeline decides the database size, not the number of people.
 <!-- ESTIMATE:END -->
 
 ## When a limit is reached

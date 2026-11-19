@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Keyboard, Menu as MenuIcon, Moon, Search, Sun } from "lucide-react";
+import { Keyboard, LogOut, Menu as MenuIcon, Moon, Search, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { PRODUCT_NAME } from "../../shared/config";
 import type { Entity } from "../../shared/config";
@@ -73,6 +73,8 @@ export function Shell() {
   const more = NAV.filter((item) => !item.primary);
   const themeLabel = theme === "dark" ? "Use the light theme" : "Use the dark theme";
   const ThemeIcon = theme === "dark" ? Sun : Moon;
+  // Cloudflare Access ends the session at this address. Local development has no Access session.
+  const signOut = boot.via === "access" ? () => window.location.assign("/cdn-cgi/access/logout") : null;
 
   return (
     <div className="flex h-dvh">
@@ -148,6 +150,11 @@ export function Shell() {
           <IconButton label={themeLabel} onClick={toggleTheme}>
             <ThemeIcon className="size-4" />
           </IconButton>
+          {signOut && (
+            <IconButton label="Sign out" onClick={signOut}>
+              <LogOut className="size-4" />
+            </IconButton>
+          )}
         </div>
       </nav>
 
@@ -205,6 +212,9 @@ export function Shell() {
               })),
               "separator",
               { label: themeLabel, icon: <ThemeIcon className="size-4" />, onSelect: toggleTheme },
+              ...(signOut
+                ? [{ label: "Sign out", icon: <LogOut className="size-4" />, onSelect: signOut }]
+                : []),
             ]}
           />
         </nav>

@@ -5,13 +5,23 @@
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.9.0",
+  "cloudflare": {
+    "bindings": {
+      "ACCESS_TEAM_DOMAIN": {
+        "description": "Your Cloudflare Access team domain, for example https://my-team.cloudflareaccess.com. Leave it empty on the first deploy: the app then shows its setup page and serves no data."
+      },
+      "ACCESS_AUD": {
+        "description": "The Application Audience (AUD) Tag of the Access application that protects this Worker. Leave it empty on the first deploy."
+      }
+    }
+  },
   "scripts": {
     "dev": "pnpm build:web && wrangler dev",
     "dev:web": "vite",
     "dev:setup": "node scripts/dev-setup.mjs",
-    "build": "pnpm build:web",
+    "build": "vite build",
     "build:web": "vite build",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy": "vite build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "db:generate": "drizzle-kit generate && node scripts/without-rowid.mjs",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "seed": "tsx scripts/seed.ts",
@@ -22,7 +32,7 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm docs:api:check && pnpm test",
     "e2e": "playwright test",
-    "screenshots": "playwright test --project=screenshots",
+    "screenshots": "playwright test e2e/screenshots.spec.ts",
     "docs:api": "tsx scripts/docs/api-reference.ts",
     "docs:api:check": "tsx scripts/docs/api-reference.ts --check"
   },

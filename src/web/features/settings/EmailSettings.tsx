@@ -10,11 +10,11 @@ const steps: { title: string; text: string }[] = [
   },
   {
     title: "Switch on Email Routing",
-    text: "In the Cloudflare dashboard, open the domain, then Email, then Email Routing. Follow the steps that add the DNS records.",
+    text: "In the Cloudflare dashboard, open Compute, then Email Service, then Email Routing. Select the domain and follow the steps that add the DNS records.",
   },
   {
     title: "Send one address to this Worker",
-    text: "In Routing rules, create a custom address, for example crm@your-domain.com. Select the action Send to a Worker and select the Worker of this CRM.",
+    text: "In Routing Rules, create a routing rule for an address, for example crm@your-domain.com. Select the action Send to a Worker and select the Worker of this CRM.",
   },
   {
     title: "Tell your team the address",

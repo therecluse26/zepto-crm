@@ -55,6 +55,15 @@ const closedEnvs: [string, Partial<AppEnv>][] = [
   ["only the team domain", { ENVIRONMENT: "production", ACCESS_TEAM_DOMAIN: TEAM }],
   ["only the audience tag", { ENVIRONMENT: "production", ACCESS_AUD: AUD }],
   ["empty strings", { ENVIRONMENT: "production", ACCESS_TEAM_DOMAIN: " ", ACCESS_AUD: "" }],
+  ["placeholder values", { ENVIRONMENT: "production", ACCESS_TEAM_DOMAIN: "none", ACCESS_AUD: "none" }],
+  [
+    "a team domain on another host",
+    {
+      ENVIRONMENT: "production",
+      ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com.example.org",
+      ACCESS_AUD: "aud",
+    },
+  ],
   ["the dev bypass flag in production", { ENVIRONMENT: "production", DEV_AUTH_BYPASS: "true" }],
   ["the dev bypass flag without an environment", { DEV_AUTH_BYPASS: "true" }],
 ];

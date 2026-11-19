@@ -79,6 +79,7 @@ A list route accepts a `filter`. In a query string, the filter is JSON text that
 - [Saved views](#saved-views)
 - [Import](#import)
 - [Merge](#merge)
+- [Audit log](#audit-log)
 - [API tokens](#api-tokens)
 - [Dashboard](#dashboard)
 - [Email](#email)
@@ -885,6 +886,22 @@ JSON body:
 | `keepId` | string | yes |  |
 | `removeId` | string | yes |  |
 | `take` | list of string, 60 characters at most, 80 at most | no | Default: `[]`. |
+
+## Audit log
+
+### `GET /audit`
+
+Lists every change in the workspace, newest first: record changes, timeline entries and configuration changes. The text of notes and emails is not in the result. Admin only.
+
+- Permission: `audit.read` (admin; also a `read` token)
+- Success status: 200
+
+Query parameters:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `cursor` | string, 600 characters at most | no |  |
+| `limit` | integer, 1 to 100 | no | Default: `50`. |
 
 ## API tokens
 

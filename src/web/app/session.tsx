@@ -110,8 +110,8 @@ function SetupScreen() {
       <ol className="list-decimal space-y-2 pl-5">
         <li>
           In the Cloudflare dashboard, open{" "}
-          <strong className="text-fg">Zero Trust → Access → Applications</strong> and add a self-hosted
-          application for this address.
+          <strong className="text-fg">Zero Trust → Access controls → Applications</strong> and add a
+          self-hosted application for this address.
         </li>
         <li>Add a policy that allows the people of your team.</li>
         <li>

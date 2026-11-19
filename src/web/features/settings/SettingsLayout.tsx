@@ -14,6 +14,7 @@ export const SETTINGS_PAGES: { to: string; label: string; admin?: boolean }[] = 
   { to: "/settings/lead-forms", label: "Lead forms", admin: true },
   { to: "/settings/webhooks", label: "Webhooks", admin: true },
   { to: "/settings/tokens", label: "API tokens" },
+  { to: "/settings/audit", label: "Audit log", admin: true },
 ];
 
 export function SettingsLayout() {

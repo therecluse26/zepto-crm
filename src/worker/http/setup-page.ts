@@ -23,7 +23,7 @@ export function setupPage(): string {
 <h1>${PRODUCT_NAME} is installed. Sign-in is not set up.</h1>
 <p>The app serves no data until Cloudflare Access protects it.</p>
 <ol>
-  <li>In the Cloudflare dashboard, open <strong>Zero Trust → Access → Applications</strong> and add a self-hosted application for this address.</li>
+  <li>In the Cloudflare dashboard, open <strong>Zero Trust → Access controls → Applications</strong> and add a self-hosted application for this address.</li>
   <li>Add a policy that allows the people of your team.</li>
   <li>Copy the <strong>Application Audience (AUD) Tag</strong> and your team domain (<code>https://&lt;team&gt;.cloudflareaccess.com</code>).</li>
   <li>In <strong>Workers &amp; Pages → this Worker → Settings → Variables and Secrets</strong>, add the secrets <code>ACCESS_TEAM_DOMAIN</code> and <code>ACCESS_AUD</code>.</li>

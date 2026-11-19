@@ -311,6 +311,10 @@ for (const theme of THEMES) {
       await page.getByRole("button", { name: "Revoke: Screenshot token" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Revoke token" }).click();
       await expect(page.getByRole("button", { name: "Revoke: Screenshot token" })).toHaveCount(0);
+
+      await page.goto("/settings/audit");
+      await page.getByRole("list", { name: "Audit log" }).getByRole("listitem").first().waitFor();
+      await shot(page, info.project.name, "settings-audit", theme);
     });
 
     test("overlays", async ({ page }, info) => {

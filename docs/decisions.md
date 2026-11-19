@@ -670,6 +670,80 @@ show the shape of each response; the types are in `src/shared/types.ts`.
 The settings page shows the day without a conversion to the time zone of the viewer. **Reason:** the
 database holds one day for each token, not a time (see D-17). The day can differ by one from the local day.
 
+## Audit log, deploy path and documentation
+
+### D-126 The audit log is a read-only list for admins
+
+**Settings → Audit log** shows every row of the `activity` table, newest first: record changes, timeline
+entries and changes of the settings. Each row shows the time, the user and a link to the record.
+
+- The list does not show the text of notes and emails. An admin who needs the text opens the record.
+- The list has no filter and no export in v1.
+- A deleted record keeps a snapshot in `activity.data`. No screen shows the snapshot. An admin can read
+  it through `GET /ext/api/v1/audit` when it is below 4,000 characters, or in the database.
+- The audit log shows the user, not the API token that the user used (see D-115).
+
+**Reason:** the specification asks for an audit log. A log that nobody can read does not help the admin.
+**To change:** add filters by user and kind; they need one more index on `activity`, which adds one row
+written to each change.
+
+### D-127 "Sign out" opens the logout address of Cloudflare Access
+
+The control shows only for an Access session. It opens `/cdn-cgi/access/logout`.
+**Not verified locally:** local development has no Access session, so no test opens that address.
+
+### D-128 The deploy script builds, then migrates, then deploys
+
+`"deploy": "vite build && wrangler d1 migrations apply DB --remote && wrangler deploy"`.
+
+**Reason:** Cloudflare documents this order for the Deploy to Cloudflare button. The database changes
+before the new Worker starts, so new code never runs on an old schema.
+**Cost 1:** the first deploy from a terminal needs one plain `wrangler deploy` first. The migration command
+fails when the database does not exist yet (read from the Wrangler source, not from the documentation).
+The README shows this step. During that first deploy the Worker is closed, so it runs no query.
+**Cost 2:** the button runs the `build` script and then `deploy`, so the web app builds two times.
+**Not verified** on a real account.
+
+### D-129 `wrangler.jsonc` has no `database_id`
+
+Wrangler creates the D1 database on the first deploy (automatic provisioning). The repository has no ID,
+because each team has its own database.
+**Risk:** the documentation of the deploy button asks for "default values for resource IDs" in one place
+and promises new resources in another place. If the button fails, the README gives the manual step.
+**To change:** nothing to do before a test with a real account.
+
+### D-130 Only a host below `cloudflareaccess.com` is a team domain
+
+`ACCESS_TEAM_DOMAIN` must match `<team>.cloudflareaccess.com`. Any other value counts as "not set" and
+gives the setup page.
+**Reason:** the deploy button asks for the two secrets before the owner has them. A placeholder value must
+not look like a configuration. The rule also stops a wrong host from being the token issuer.
+**To change:** if Cloudflare gives team domains on another host, extend `TEAM_DOMAIN` in
+`src/worker/env.ts`.
+
+### D-131 The README has two Access paths: own domain, or `workers.dev`
+
+Path A (own domain, a self-hosted Access application, a Bypass application for `ext/*`) follows the
+Cloudflare documentation step by step. Path B (`workers.dev`, "Protect this Worker behind Access") costs
+nothing and needs no domain.
+**Not confirmed for path B:** where the dashboard shows the AUD tag, and a Bypass rule for `/ext/*`. So on
+path B the REST API, the MCP server, lead forms and inbound webhooks are possibly not reachable.
+**Effect on the promise:** the CRM in the browser needs no domain. Inbound email always needs a domain
+with Cloudflare DNS. A domain is the only item that can cost money.
+
+### D-132 The secrets of the deploy button have descriptions in `package.json`
+
+`cloudflare.bindings.<NAME>.description` in `package.json` gives the text that the button shows for each
+secret. `.dev.vars.example` has only the two production secrets, with empty values. The dev bypass
+variables are not in that file, because the button turns each line into a production secret.
+
+### D-133 The upgrade guide uses Time Travel, not `wrangler d1 export`
+
+**Reason:** Cloudflare does not export a database that has virtual tables, and search uses FTS5.
+**Cost:** there is no full SQL copy of the data outside Cloudflare. The CSV export and the REST API are
+the two ways out. **To change:** add a job that removes the FTS5 tables, exports, and builds them again;
+an export blocks other requests while it runs.
+
 ## Tooling
 
 ### D-50 TypeScript 6.0, not 7.0
