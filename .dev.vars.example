@@ -1,0 +1,5 @@
+# The "Deploy to Cloudflare" button reads this file and asks for each value as a production secret.
+# Leave both empty on the first deploy. The app then shows its setup page and serves no data.
+# README.md, section "Set up Cloudflare Access", says where to find the two values.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=

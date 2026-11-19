@@ -1,0 +1,224 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * Design tokens. Every colour in the UI comes from this file.
+ * The palette is warm neutral with one accent colour (cobalt). Green, red and amber carry meaning only.
+ * All text pairs meet WCAG AA contrast; e2e/a11y.spec.ts checks this with axe.
+ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf9f7;
+  --surface: #ffffff;
+  --fill: #f3f1ed;
+  --fill-strong: #e9e6e0;
+  --line: #e5e1d9;
+  --line-strong: #cfc9be;
+  --fg: #1c1a17;
+  --muted: #5f5a52;
+  --subtle: #736e65;
+  --accent: #2447d6;
+  --accent-hover: #1c3ab8;
+  --accent-fg: #ffffff;
+  --accent-soft: #e8edfd;
+  --accent-text: #1f3fc2;
+  --success: #17703f;
+  --success-soft: #e2f3e9;
+  --danger: #b93227;
+  --danger-soft: #fbe9e6;
+  --warning: #8a5700;
+  --warning-soft: #faefd8;
+  --shadow: 0 1px 2px rgb(28 26 23 / 0.06), 0 8px 24px rgb(28 26 23 / 0.1);
+  --overlay: rgb(28 26 23 / 0.35);
+
+  --tag-gray: #5f5a52;
+  --tag-gray-soft: #eeebe6;
+  --tag-red: #a82f25;
+  --tag-red-soft: #fbe6e3;
+  --tag-amber: #855400;
+  --tag-amber-soft: #f9ecd2;
+  --tag-green: #17703f;
+  --tag-green-soft: #e0f2e7;
+  --tag-blue: #1f4fb8;
+  --tag-blue-soft: #e4ecfb;
+  --tag-violet: #6a3cb5;
+  --tag-violet-soft: #efe7fb;
+  --tag-pink: #a52a6c;
+  --tag-pink-soft: #fbe5f0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121110;
+  --surface: #1a1917;
+  --fill: #22211e;
+  --fill-strong: #2c2a27;
+  --line: #2d2b28;
+  --line-strong: #45423d;
+  --fg: #edeae4;
+  --muted: #aba69d;
+  --subtle: #958f86;
+  --accent: #8ea6ff;
+  --accent-hover: #a5b8ff;
+  --accent-fg: #0d1433;
+  --accent-soft: #1c2548;
+  --accent-text: #a3b6ff;
+  --success: #62c794;
+  --success-soft: #15301f;
+  --danger: #f28b80;
+  --danger-soft: #3a1c18;
+  --warning: #e3b35c;
+  --warning-soft: #33280f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
+  --overlay: rgb(0 0 0 / 0.55);
+
+  --tag-gray: #b5b0a7;
+  --tag-gray-soft: #2a2825;
+  --tag-red: #f39a90;
+  --tag-red-soft: #3a1c18;
+  --tag-amber: #e6b964;
+  --tag-amber-soft: #33280f;
+  --tag-green: #6fce9c;
+  --tag-green-soft: #15301f;
+  --tag-blue: #93b4f7;
+  --tag-blue-soft: #18264a;
+  --tag-violet: #c1a3f5;
+  --tag-violet-soft: #2a1d47;
+  --tag-pink: #f29cc6;
+  --tag-pink-soft: #3d1a2c;
+}
+
+@theme inline {
+  /* Remove the default Tailwind palette, so that only the tokens above can be used. */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-overlay: var(--overlay);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-2xs: 11px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-pop: var(--shadow);
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "ss01", "cv11";
+  }
+  body {
+    min-height: 100dvh;
+    overscroll-behavior: none;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  /* One focus style for every control. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: var(--radius-sm);
+  }
+  button,
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--subtle);
+  }
+  /* iOS zooms the page when a focused input has text smaller than 16px. */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility animate-pop {
+  animation: pop-in 120ms ease-out;
+}
+@utility animate-fade {
+  animation: fade-in 120ms ease-out;
+}

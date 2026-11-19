@@ -1,0 +1,189 @@
+# Free-tier budget
+
+This product must run on the Cloudflare free plan. This document holds the limits that the design uses,
+where each number comes from, and how far a team can go before it needs the paid plan.
+
+The limits were read from the live Cloudflare documentation on **2026-11-18**. Cloudflare changes these
+numbers. Read the source pages again before you rely on them.
+
+## Limits
+
+### Workers
+
+Source: <https://developers.cloudflare.com/workers/platform/limits/> and
+<https://developers.cloudflare.com/workers/platform/pricing/>
+
+| Limit                         | Free plan                                 | Paid plan                   |
+| ----------------------------- | ----------------------------------------- | --------------------------- |
+| Requests                      | 100,000 per day, reset at 00:00 UTC       | no daily limit              |
+| CPU time per HTTP request     | 10 ms                                     | 30 s default, 5 min maximum |
+| CPU time per Cron Trigger run | 10 ms                                     | 5 min or more               |
+| CPU time per email            | same as an HTTP request (10 ms)           | same as paid HTTP           |
+| Memory per isolate            | 128 MB                                    | 128 MB                      |
+| Subrequests per invocation    | 50 external, 1,000 to Cloudflare services | 10,000                      |
+| Cron Triggers                 | 5 per account                             | 1,000                       |
+| Worker size                   | 64 MiB uncompressed                       | 64 MiB                      |
+| Startup time                  | 1 s                                       | 1 s                         |
+| Environment variables         | 64 per Worker, 5 KB each                  | 128                         |
+| Static assets                 | 20,000 files per version, 25 MiB per file | 100,000 files               |
+| Static asset requests         | free and unlimited                        | free and unlimited          |
+
+Only inbound requests count as requests. Subrequests are not billed.
+
+### D1
+
+Source: <https://developers.cloudflare.com/d1/platform/limits/> and
+<https://developers.cloudflare.com/d1/platform/pricing/>
+
+| Limit                               | Free plan                        | Paid plan                     |
+| ----------------------------------- | -------------------------------- | ----------------------------- |
+| Rows read                           | 5 million per day                | 25 billion per month included |
+| Rows written                        | 100,000 per day                  | 50 million per month included |
+| Database size                       | 500 MB                           | 10 GB                         |
+| Storage per account                 | 5 GB                             | 5 GB included                 |
+| Databases per account               | 10                               | 50,000 or more                |
+| Queries per Worker invocation       | 50 (one `batch()` counts as one) | 1,000                         |
+| Bound parameters per query          | 100                              | 100                           |
+| SQL statement length                | 100 KB                           | 100 KB                        |
+| Row, string or BLOB size            | 2 MB                             | 2 MB                          |
+| Time Travel (point-in-time restore) | 7 days                           | 30 days                       |
+
+How D1 counts:
+
+- **Rows read** are rows scanned, not rows returned. An index reduces the scan.
+- **Rows written**: each insert, update or delete counts. Each index that the write touches adds one more
+  row written.
+- The daily limits reset at 00:00 UTC (7:00 PM US Eastern in winter, 8:00 PM in summer).
+- When a daily limit is exceeded, queries return errors until the reset.
+- The documentation does not say how writes made by triggers and by FTS5 tables are counted. We measure
+  them locally with `meta.rows_written` (see "Measured costs").
+
+### Queues
+
+Source: <https://developers.cloudflare.com/queues/platform/pricing/>
+
+Queues are available on the free plan: 10,000 operations per day, about 3 operations per message, and
+24 hours of retention. **This product does not use Queues.** No job needs one (see `decisions.md`).
+
+### Cron Triggers
+
+Source: <https://developers.cloudflare.com/workers/configuration/cron-triggers/>
+
+This product uses 1 of the 5 Cron Triggers of the account. Each run has 10 ms of CPU time on the free plan.
+
+### Email (inbound)
+
+Source: <https://developers.cloudflare.com/email-service/platform/limits/> and
+<https://developers.cloudflare.com/email-service/platform/pricing/>
+
+| Limit                         | Free plan                 |
+| ----------------------------- | ------------------------- |
+| Inbound emails                | unlimited                 |
+| Message size                  | 25 MiB                    |
+| Routing rules per domain      | 200                       |
+| CPU time of the email handler | the Workers limit (10 ms) |
+
+The domain of the inbound address must use Cloudflare DNS. Sending email is not available on the free plan
+and this product does not send email.
+
+### R2 (optional, off by default)
+
+Source: <https://developers.cloudflare.com/r2/pricing/>
+
+10 GB of storage, 1 million Class A and 10 million Class B operations per month are free. To turn on R2,
+the account must complete a checkout step.
+
+### Cloudflare Access
+
+Source: <https://developers.cloudflare.com/cloudflare-one/setup/>
+
+Zero Trust Free has no monthly cost. The setup asks for payment details; Cloudflare states that it does
+not charge them on the free plan. **Not confirmed from the documentation:** the seat limit of the free
+plan. It was 50 users in the past.
+
+## Design rules that come from the budget
+
+| Rule                                                                                    | Limit that it protects                   |
+| --------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Every list uses keyset pagination, 50 rows by default and 100 maximum                   | rows read                                |
+| Every list query uses an index; a query on a non-indexed field scans 1,000 rows maximum | rows read                                |
+| No screen makes one query per row                                                       | rows read, queries per invocation        |
+| Tables keep the smallest set of indexes; rare links use partial indexes                 | rows written                             |
+| One update writes one timeline row for all changed fields                               | rows written                             |
+| The timeline and the audit log are one table                                            | rows written                             |
+| Custom field values are one JSON column on the record                                   | rows written                             |
+| Bulk writes use one statement with `json_each(?)`                                       | bound parameters, queries per invocation |
+| CSV files are parsed in the browser and sent in batches of 200 rows                     | CPU time                                 |
+| HTML of emails is sanitised in the browser                                              | CPU time                                 |
+| Aggregates run inside SQL (`INSERT … SELECT … GROUP BY`), not in JavaScript             | CPU time                                 |
+| Inbound email is read to a 256 KB cap                                                   | CPU time, row size                       |
+| The dashboard reads a rollup table that a cron job fills                                | rows read                                |
+| Static assets are served without a Worker invocation                                    | requests                                 |
+| Search uses FTS5 inside D1                                                              | no external service                      |
+| An import stops at 80,000 rows written per day and resumes after the reset              | rows written                             |
+
+## Measured costs
+
+These numbers come from `tests/budget.test.ts` and from `pnpm seed --large`, which read
+`meta.rows_read`, `meta.rows_written` and `meta.size_after` from local D1. Local D1 runs the same engine
+as production. The billing counters of a real account were not checked.
+
+<!-- MEASURED:START -->
+
+Measured on 2026-11-18 on local D1 (`wrangler dev` storage), from the `meta.rows_read` and
+`meta.rows_written` values of each statement. Local D1 and real D1 use the same SQLite engine. Real D1
+billing counts are **not verified**.
+
+| Operation                                                         | Rows written         | Rows read |
+| ----------------------------------------------------------------- | -------------------- | --------- |
+| Insert a user (`WITHOUT ROWID`, 1 index)                          | 2                    |           |
+| Insert a tag (`WITHOUT ROWID`, no index)                          | 1                    |           |
+| Insert a person with an email and a company                       | 6                    |           |
+| Insert a person without email and company                         | 4                    |           |
+| Import batch: 200 people with an email, one `json_each` statement | 1,000 (5 per person) | 400       |
+| Duplicate check for a batch: 200 emails with `json_each`          | 0                    | 799       |
+| Insert a note on a person (timeline + search index)               | 4                    |           |
+| Insert a system timeline row with a person link                   | 2                    |           |
+| Insert an audit row with no link                                  | 1                    |           |
+| Update a searchable column of a person                            | 3                    |           |
+| Update another column of a person                                 | 1                    |           |
+| Delete a person                                                   | 2                    |           |
+| Read one record by ID                                             | 0                    | 1         |
+| List page of 50 people                                            | 0                    | 50        |
+| Search by prefix (FTS5)                                           | 0                    | 15        |
+| `COUNT(*)` of 202 people                                          | 0                    | 202       |
+
+What the numbers show:
+
+- An FTS5 search index adds about 1 row written per insert on a searchable table.
+- Each partial index adds 1 row written only when the row matches its condition.
+- A count reads every row it counts. So list screens do not show a total count.
+- A 50,000-person import with emails costs about 250,000 rows written. At the 80,000 limit per day, the
+  import takes 4 days: 3 full days and a part of day 4.
+
+<!-- MEASURED:END -->
+
+## How far the free plan goes
+
+<!-- ESTIMATE:START -->
+
+First estimate, before measurement:
+
+- **Users:** about 25 to 50 active users. One active user makes about 400 API requests per day, so
+  50 users use about 20,000 of the 100,000 daily requests.
+- **Records:** about 100,000 to 200,000 people in the 500 MB database. Stored emails use the most space.
+- **Writes:** one edit costs about 3 to 6 rows written, so the daily limit allows about 20,000 edits.
+- **Large imports:** an import of 50,000 rows takes about 3 to 5 days on the free plan, because of the
+  limit of 100,000 rows written per day. On the paid plan it takes minutes.
+
+The first limits that a growing team meets are the database size and the Access seat limit.
+<!-- ESTIMATE:END -->
+
+## When a limit is reached
+
+- **Requests:** Cloudflare returns error 1027 until the reset. Static assets still load.
+- **Rows read or written:** D1 returns errors until the reset. The app shows a clear message. An import
+  pauses and can resume.
+- **Database size:** inserts fail. Delete old email bodies or move to the paid plan (10 GB per database).
+
+The Workers Paid plan costs 5 USD per month at the time of writing and removes the daily limits above.

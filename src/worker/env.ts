@@ -1,0 +1,67 @@
+/** Bindings and variables of the Worker. Secrets are optional: the app fails closed without them. */
+export interface AppEnv {
+  DB: D1Database;
+  /** `production` in wrangler.jsonc. Only `.dev.vars` sets `development`. */
+  ENVIRONMENT?: string;
+  /** For example `https://my-team.cloudflareaccess.com`. */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** The "Application Audience (AUD) Tag" of the Access application. */
+  ACCESS_AUD?: string;
+  /** Optional. Comma-separated addresses that become admins. Without it, the first user becomes admin. */
+  ADMIN_EMAILS?: string;
+  /** Local development only. See docs/decisions.md D-13. */
+  DEV_AUTH_BYPASS?: string;
+  DEV_USER_EMAIL?: string;
+  /** Local development only. Extra origins for the Vite dev server, comma-separated. */
+  DEV_ALLOWED_ORIGINS?: string;
+}
+
+export interface AccessConfig {
+  /** `https://<team>.cloudflareaccess.com` */
+  issuer: string;
+  aud: string;
+  certsUrl: string;
+}
+
+export interface AppConfig {
+  environment: "production" | "development";
+  /** Null when Access is not configured. The app then serves the setup page and no data. */
+  access: AccessConfig | null;
+  /** Set only in development with the bypass flag. A request must also come from a loopback host. */
+  devBypass: { email: string } | null;
+  adminEmails: string[];
+  devAllowedOrigins: string[];
+}
+
+const list = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+export function loadConfig(env: Partial<AppEnv>): AppConfig {
+  const environment = env.ENVIRONMENT === "development" ? "development" : "production";
+
+  let access: AccessConfig | null = null;
+  const domain = (env.ACCESS_TEAM_DOMAIN ?? "")
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  const aud = (env.ACCESS_AUD ?? "").trim();
+  if (domain && aud) {
+    const issuer = `https://${domain}`;
+    access = { issuer, aud, certsUrl: `${issuer}/cdn-cgi/access/certs` };
+  }
+
+  const dev = environment === "development";
+  return {
+    environment,
+    access,
+    devBypass:
+      dev && env.DEV_AUTH_BYPASS === "true"
+        ? { email: (env.DEV_USER_EMAIL ?? "dev@localhost").trim().toLowerCase() }
+        : null,
+    adminEmails: list(env.ADMIN_EMAILS),
+    devAllowedOrigins: dev ? list(env.DEV_ALLOWED_ORIGINS) : [],
+  };
+}

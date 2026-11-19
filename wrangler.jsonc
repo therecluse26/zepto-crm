@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The product name lives in src/shared/config.ts. This is the Worker name in the Cloudflare account.
+  "name": "crm",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist/client",
+    "not_found_handling": "single-page-application",
+    // The Worker runs only for these paths. All other paths are static assets and cost no request.
+    "run_worker_first": ["/api/*", "/ext/*"],
+  },
+  // No database_id: wrangler and the deploy button create the database (automatic provisioning).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "crm",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // One trigger for all scheduled work. The free plan allows 5 per account.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    // Only .dev.vars may change this value. See docs/decisions.md D-13.
+    "ENVIRONMENT": "production",
+  },
+}

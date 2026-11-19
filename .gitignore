@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.local
+worker-configuration.d.ts
+test-results/
+playwright-report/
+artifacts/
+.e2e-state/
+*.tsbuildinfo
+.DS_Store
