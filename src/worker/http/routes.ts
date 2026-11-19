@@ -1,10 +1,14 @@
 import * as boot from "../services/bootstrap";
 import * as companies from "../services/companies";
 import * as deals from "../services/deals";
+import * as exports from "../services/export";
 import * as fields from "../services/fields";
+import * as imports from "../services/imports";
+import * as merge from "../services/merge";
 import * as people from "../services/people";
 import * as pipelines from "../services/pipelines";
 import * as search from "../services/search";
+import * as stats from "../services/stats";
 import type { AnyService } from "../services/service";
 import * as tags from "../services/tags";
 import * as tasks from "../services/tasks";
@@ -39,6 +43,7 @@ export const apiRoutes: RouteDef[] = [
   { group: "People", method: "GET", path: "/people", service: people.listPeople },
   { group: "People", method: "POST", path: "/people", service: people.createPerson, created: true },
   { group: "People", method: "POST", path: "/people/delete", service: people.deletePeople },
+  { group: "People", method: "GET", path: "/people/export", service: exports.exportPeople },
   { group: "People", method: "GET", path: "/people/:id", service: people.getPerson },
   { group: "People", method: "PATCH", path: "/people/:id", service: people.updatePerson },
   { group: "People", method: "DELETE", path: "/people/:id", service: people.deletePerson },
@@ -46,6 +51,7 @@ export const apiRoutes: RouteDef[] = [
   { group: "Companies", method: "GET", path: "/companies", service: companies.listCompanies },
   { group: "Companies", method: "POST", path: "/companies", service: companies.createCompany, created: true },
   { group: "Companies", method: "POST", path: "/companies/delete", service: companies.deleteCompanies },
+  { group: "Companies", method: "GET", path: "/companies/export", service: exports.exportCompanies },
   { group: "Companies", method: "GET", path: "/companies/:id", service: companies.getCompany },
   { group: "Companies", method: "PATCH", path: "/companies/:id", service: companies.updateCompany },
   { group: "Companies", method: "DELETE", path: "/companies/:id", service: companies.deleteCompany },
@@ -53,6 +59,7 @@ export const apiRoutes: RouteDef[] = [
   { group: "Deals", method: "GET", path: "/deals", service: deals.listDeals },
   { group: "Deals", method: "POST", path: "/deals", service: deals.createDeal, created: true },
   { group: "Deals", method: "POST", path: "/deals/delete", service: deals.deleteDeals },
+  { group: "Deals", method: "GET", path: "/deals/export", service: exports.exportDeals },
   { group: "Deals", method: "GET", path: "/deals/:id", service: deals.getDeal },
   { group: "Deals", method: "PATCH", path: "/deals/:id", service: deals.updateDeal },
   { group: "Deals", method: "DELETE", path: "/deals/:id", service: deals.deleteDeal },
@@ -97,4 +104,15 @@ export const apiRoutes: RouteDef[] = [
   { group: "Saved views", method: "POST", path: "/views", service: views.createView, created: true },
   { group: "Saved views", method: "PATCH", path: "/views/:id", service: views.updateView },
   { group: "Saved views", method: "DELETE", path: "/views/:id", service: views.deleteView },
+
+  { group: "Import", method: "GET", path: "/imports", service: imports.listImports },
+  { group: "Import", method: "POST", path: "/imports", service: imports.startImport, created: true },
+  { group: "Import", method: "POST", path: "/imports/preview", service: imports.previewImport },
+  { group: "Import", method: "GET", path: "/imports/:id", service: imports.getImport },
+  { group: "Import", method: "POST", path: "/imports/:id/batch", service: imports.importBatch },
+  { group: "Import", method: "POST", path: "/imports/:id/cancel", service: imports.cancelImport },
+
+  { group: "Merge", method: "POST", path: "/merge", service: merge.mergeRecords },
+
+  { group: "Dashboard", method: "GET", path: "/dashboard", service: stats.getDashboard },
 ];

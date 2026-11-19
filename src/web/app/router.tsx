@@ -2,7 +2,9 @@ import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/
 import { EmptyState } from "../components/States";
 import { CompaniesPage, CompanyPage } from "../features/companies/pages";
 import { DealPage, DealsPage } from "../features/deals/pages";
+import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { HomePage } from "../features/home/HomePage";
+import { ImportPage, parseImportSearch, type ImportSearch } from "../features/import/ImportPage";
 import { PeoplePage, PersonPage } from "../features/people/pages";
 import { parseListSearch, type ListSearch } from "../features/records/RecordListPage";
 import { FieldsSettings } from "../features/settings/FieldsSettings";
@@ -71,6 +73,14 @@ const tasksRoute = createRoute({
   }),
 });
 
+const dashboardRoute = at("/dashboard", DashboardPage);
+const importRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/import",
+  component: ImportPage,
+  validateSearch: (search: Record<string, unknown>): ImportSearch => parseImportSearch(search),
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -107,6 +117,8 @@ const membersSettingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
+  dashboardRoute,
+  importRoute,
   peopleRoute,
   personRoute,
   companiesRoute,

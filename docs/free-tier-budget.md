@@ -195,6 +195,39 @@ What the ceilings mean:
 
 The session request reads the saved views of the caller and the shared views: 200 rows at most.
 
+### Import, export, merge and dashboard
+
+Measured on 2026-11-19 on local D1 with a temporary test. One import batch has 200 rows.
+
+| One import batch of 200 rows                           | Rows read | Rows written | Written per row |
+| ------------------------------------------------------ | --------- | ------------ | --------------- |
+| People: name only                                      | 822       | 803          | 4               |
+| People: name and email                                 | 1,220     | 1,003        | 5               |
+| People: name, email, phone, title, company and one tag | 1,425     | 1,403        | 7               |
+| People that exist already, choice "Skip"               | 1,022     | 3            | 0               |
+| People that exist already, choice "Update", one field  | 1,824     | 803          | 4               |
+| Companies: name and domain                             | 824       | 1,003        | 5               |
+| Deals: name, value and stage                           | 430       | 803          | 4               |
+
+- A batch uses fewer than 30 database queries. The free plan allows 50 for each request.
+- The CPU time of a batch is **not measured**. Local `wrangler dev` has no CPU limit. If a batch passes
+  10 ms on the free plan, lower `IMPORT_BATCH_SIZE` in `src/shared/config.ts`.
+
+**A file of 50,000 people** with name and email writes about 250,000 rows. With the limit of 80,000 rows
+for each day (D-86), the import needs 4 days: it pauses 3 times. With all fields of the table above, it
+writes about 350,000 rows and needs 5 days. On the paid plan, set `IMPORT_DAILY_WRITE_CAP=0`; the import
+then needs 250 requests and some minutes.
+
+| Action                                                  | Rows read                           | Rows written |
+| ------------------------------------------------------- | ----------------------------------- | ------------ |
+| Merge two people; the duplicate has 20 timeline entries | 74                                  | 51           |
+| Dashboard request                                       | 1 for each open deal, plus about 70 | 0 to 2       |
+| Export, one page of 500 records without a filter        | 501                                 | 1 on page 1  |
+| Export with a filter that has no index                  | 1,000 for each request at most      | 1 on page 1  |
+
+- An export of 50,000 people without a filter is 100 requests and about 50,000 rows read.
+- The dashboard of a pipeline with 1,000 open deals reads about 1,100 rows.
+
 ## How far the free plan goes
 
 <!-- ESTIMATE:START -->
@@ -205,8 +238,8 @@ First estimate, before measurement:
   50 users use about 20,000 of the 100,000 daily requests.
 - **Records:** about 100,000 to 200,000 people in the 500 MB database. Stored emails use the most space.
 - **Writes:** one edit costs about 3 to 6 rows written, so the daily limit allows about 20,000 edits.
-- **Large imports:** an import of 50,000 rows takes about 3 to 5 days on the free plan, because of the
-  limit of 100,000 rows written per day. On the paid plan it takes minutes.
+- **Large imports:** measured: an import of 50,000 people takes 4 to 5 days on the free plan, because of
+  the limit of 100,000 rows written per day. On the paid plan it takes minutes. See the table above.
 
 The first limits that a growing team meets are the database size and the Access seat limit.
 <!-- ESTIMATE:END -->

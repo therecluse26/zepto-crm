@@ -70,6 +70,7 @@ export function RecordPickerList({
   onPick,
   allowCreate,
   exclude,
+  initialText = "",
 }: {
   entity: Entity;
   selectedId?: string | null;
@@ -78,9 +79,11 @@ export function RecordPickerList({
   /** Offers to create a record with the typed name. Companies only. */
   allowCreate?: boolean;
   exclude?: string[];
+  /** The text in the search box when the list opens. */
+  initialText?: string;
 }) {
   const words = ENTITY_WORDS[entity];
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const q = useDebounced(text.trim(), 150);
   const create = useCreateRecord(entity);
   const query = useQuery({

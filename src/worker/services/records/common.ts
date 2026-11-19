@@ -69,7 +69,9 @@ export function existsQuery(
 /** Statements that remove what hangs on deleted records: tags and tasks. `ids` is a JSON array. */
 export function detachStatements(entity: Entity, ids: string): Sql[] {
   return [
-    sql`DELETE FROM record_tags WHERE entity = ${entity} AND recordId IN (SELECT value FROM json_each(${ids}))`,
+    // The key of `record_tags` starts with the tag. See `tagStatements`.
+    sql`DELETE FROM record_tags WHERE tagId IN (SELECT id FROM tags) AND entity = ${entity}
+        AND recordId IN (SELECT value FROM json_each(${ids}))`,
     sql`DELETE FROM tasks WHERE entity = ${entity} AND recordId IN (SELECT value FROM json_each(${ids}))`,
   ];
 }

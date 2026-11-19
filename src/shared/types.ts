@@ -220,6 +220,95 @@ export interface SearchHit {
   subtitle: string | null;
 }
 
+// --- import ----------------------------------------------------------------------------------------
+
+/** What to do with a row whose record exists already. */
+export const IMPORT_DUPLICATES = ["skip", "update", "create"] as const;
+export type ImportDuplicates = (typeof IMPORT_DUPLICATES)[number];
+
+/** The order of day and month in dates such as 03/04/2026. A date like 2026-04-03 always works. */
+export const DATE_FORMATS = ["ymd", "mdy", "dmy"] as const;
+export type DateFormat = (typeof DATE_FORMATS)[number];
+
+export interface ImportOptions {
+  /** Column title of the CSV file to the key of an import target. */
+  mapping: Record<string, string>;
+  duplicates: ImportDuplicates;
+  dateFormat: DateFormat;
+  /** The owner of a new record whose row names no owner. */
+  ownerId: string | null;
+  /** Deals only: the pipeline of the new deals. */
+  pipelineId: string | null;
+}
+
+export interface ImportCounts {
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ImportError {
+  /** The line of the CSV file. The title line is line 1. */
+  row: number;
+  message: string;
+}
+
+export interface ImportState {
+  id: string;
+  entity: Entity;
+  userId: string;
+  status: "running" | "paused" | "done" | "cancelled";
+  fileName: string;
+  totalRows: number;
+  /** Index of the next row to send. 0 is the first row after the title line. */
+  nextRow: number;
+  options: ImportOptions;
+  counts: ImportCounts;
+  /** The first 100 errors. */
+  errors: ImportError[];
+  /** Rows that all imports wrote in the current UTC day. */
+  writesToday: number;
+  /** The daily limit of rows written by imports. 0 means no limit. */
+  dailyCap: number;
+  /** Set while the import waits for the next UTC day: the time when it can continue. */
+  resumeAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ImportVerdict {
+  row: number;
+  action: "create" | "update" | "skip" | "error";
+  /** The name of the record. */
+  name: string;
+  message: string | null;
+}
+
+// --- dashboard -------------------------------------------------------------------------------------
+
+export interface Dashboard {
+  pipelineId: string;
+  days: number;
+  /** The first and the last day of the period, in the time zone of the viewer. `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+  /** The open deals of each stage of the pipeline, in the order of the stages. */
+  stages: { stageId: string; name: string; count: number; value: number }[];
+  /** The deals that closed on each day. A day without a closed deal is not in the list. */
+  closed: { day: string; won: number; wonValue: number; lost: number; lostValue: number }[];
+  /** Timeline entries that each user made in the period, and the deals that each owner won. */
+  users: {
+    userId: string;
+    note: number;
+    call: number;
+    meeting: number;
+    email: number;
+    won: number;
+    wonValue: number;
+  }[];
+}
+
 // --- filters ---------------------------------------------------------------------------------------
 
 export const FILTER_OPS = [

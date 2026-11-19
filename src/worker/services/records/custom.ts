@@ -128,12 +128,17 @@ export function displayCustom(field: FieldDef, value: CustomValue | undefined): 
   return value;
 }
 
-/** Statements that make the tags of one record equal to `tagIds`. Unchanged tags cost no write. */
+/**
+ * Statements that make the tags of one record equal to `tagIds`. Unchanged tags cost no write.
+ *
+ * The key of `record_tags` starts with the tag. The DELETE names each tag of the workspace, so the
+ * database looks up 200 keys at most and does not read the full table.
+ */
 export function tagStatements(entity: Entity, recordId: string, tagIds: string[]): Sql[] {
   const list = JSON.stringify(tagIds);
   return [
-    sql`DELETE FROM record_tags WHERE entity = ${entity} AND recordId = ${recordId}
-        AND tagId NOT IN (SELECT value FROM json_each(${list}))`,
+    sql`DELETE FROM record_tags WHERE tagId IN (SELECT id FROM tags) AND entity = ${entity}
+        AND recordId = ${recordId} AND tagId NOT IN (SELECT value FROM json_each(${list}))`,
     sql`INSERT OR IGNORE INTO record_tags (tagId, entity, recordId)
         SELECT value, ${entity}, ${recordId} FROM json_each(${list})`,
   ];

@@ -222,6 +222,9 @@ export function useDeleteRecords(entity: Entity) {
       void client.invalidateQueries({ queryKey: keys.boards() });
       void client.invalidateQueries({ queryKey: keys.tasks() });
       void client.invalidateQueries({ queryKey: keys.recent() });
+      // The search results and the pickers can still hold a deleted record.
+      void client.invalidateQueries({ queryKey: ["search"] });
+      void client.invalidateQueries({ queryKey: ["picker"] });
     },
   });
 }

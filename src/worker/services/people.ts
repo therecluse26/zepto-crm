@@ -101,6 +101,15 @@ export const listPeople = defineService({
   run: (ctx, input) => listRecords(ctx, personDef, input),
 });
 
+/**
+ * A statement for a read batch: the person who has this address, as the primary address or as an extra
+ * address. Each part is one lookup in an index.
+ */
+export function emailOwnerQuery(email: string | null): Sql {
+  return sql`SELECT id AS personId FROM people WHERE email = ${email}
+    UNION ALL SELECT personId FROM person_emails WHERE email = ${email}`;
+}
+
 export async function findPerson(ctx: Ctx, id: string): Promise<Person | null> {
   const row = await ctx.db.first(sql`SELECT ${SELECT} FROM people AS t WHERE t.id = ${id}`);
   return row ? fromRow(row) : null;
@@ -149,7 +158,7 @@ export const createPerson = defineService({
 
     const [existing, emailOwner, company, owner, tagCount] = await ctx.db.batch([
       sql`SELECT ${SELECT} FROM people AS t WHERE t.id = ${id}`,
-      sql`SELECT personId FROM person_emails WHERE email = ${input.email}`,
+      emailOwnerQuery(input.email),
       existsQuery("companies", input.companyId),
       existsQuery("users", ownerId),
       tagsExistQuery(input.tagIds),
@@ -168,8 +177,6 @@ export const createPerson = defineService({
             ${input.email}, ${input.phone}, ${input.title}, ${input.companyId}, ${ownerId},
             ${JSON.stringify(custom)}, ${JSON.stringify(input.tagIds)}, ${now}, ${now})`,
     ];
-    if (input.email)
-      statements.push(sql`INSERT INTO person_emails (email, personId) VALUES (${input.email}, ${id})`);
     if (input.tagIds.length > 0) statements.push(...tagStatements("person", id, input.tagIds));
     statements.push(
       activityInsert(ctx, {
@@ -226,7 +233,7 @@ export const updatePerson = defineService({
       JSON.stringify([...input.tagIds].sort()) !== JSON.stringify([...current.tagIds].sort());
 
     const [emailOwner, company, owner, tagCount] = await ctx.db.batch([
-      sql`SELECT personId FROM person_emails WHERE email = ${has("email") ? (input.email ?? null) : null}`,
+      emailOwnerQuery(has("email") ? (input.email ?? null) : null),
       existsQuery("companies", has("companyId") ? input.companyId : null),
       existsQuery("users", has("ownerId") ? input.ownerId : null),
       tagsExistQuery(tagsChanged ? (input.tagIds ?? []) : []),
@@ -281,13 +288,11 @@ export const updatePerson = defineService({
     next.name = personName(next);
 
     const statements: Sql[] = [updateStatement("people", current.id, set)];
-    if (has("email")) {
-      if (current.email) statements.push(sql`DELETE FROM person_emails WHERE email = ${current.email}`);
-      if (next.email) {
-        statements.push(
-          sql`INSERT INTO person_emails (email, personId) VALUES (${next.email}, ${current.id})`,
-        );
-      }
+    // An extra address of the person can become the primary address. It then leaves the extra addresses.
+    if (has("email") && next.email) {
+      statements.unshift(
+        sql`DELETE FROM person_emails WHERE email = ${next.email} AND personId = ${current.id}`,
+      );
     }
     if (tagsChanged) statements.push(...tagStatements("person", current.id, next.tagIds));
     if (changes.length > 0) {

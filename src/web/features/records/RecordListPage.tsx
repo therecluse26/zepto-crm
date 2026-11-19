@@ -1,15 +1,18 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { Download, FileUp, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Entity } from "../../../shared/config";
 import type { AnyRecord, Filter, ListQuery, ViewConfig } from "../../../shared/types";
 import { useBoot } from "../../app/session";
 import { openCreate } from "../../app/ui-store";
 import { PageHeader, Skeleton } from "../../components/Bits";
-import { Button, Kbd } from "../../components/Button";
-import { Confirm } from "../../components/Overlay";
+import { Button, IconButton, Kbd } from "../../components/Button";
+import { Confirm, Menu } from "../../components/Overlay";
 import { EmptyState, Spinner } from "../../components/States";
 import { toast } from "../../components/Toast";
 import { ApiError } from "../../lib/api";
+import { exportRecords } from "../../lib/csv";
+import { formatNumber, today } from "../../lib/format";
 import { useInView } from "../../lib/hooks";
 import { ENTITY_WORDS, useDeleteRecords, useRecordList, useUpdateRecord } from "../../lib/records";
 import { DataTable } from "./DataTable";
@@ -95,6 +98,24 @@ export function RecordListPage(props: RecordListProps) {
   const remove = useDeleteRecords(entity);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
+  const navigate = useNavigate();
+  /** The number of records that a running export has loaded. `null`: no export runs. */
+  const [exported, setExported] = useState<number | null>(null);
+  const onExport = () => {
+    if (exported !== null) return;
+    setExported(0);
+    exportRecords({
+      entity,
+      filter: query.filter,
+      columns,
+      boot,
+      fileName: `${words.many}-${today()}.csv`,
+      onProgress: setExported,
+    })
+      .then((total) => toast.info(`Exported ${formatNumber(total)} ${total === 1 ? words.one : words.many}`))
+      .catch((error: unknown) => toast.error(error))
+      .finally(() => setExported(null));
+  };
   const rows: AnyRecord[] = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
   const more = useInView(() => void list.fetchNextPage(), list.hasNextPage && !list.isFetching);
 
@@ -221,6 +242,36 @@ export function RecordListPage(props: RecordListProps) {
         }
       >
         {props.toolbar}
+        {exported !== null && (
+          <span role="status" className="flex items-center gap-1.5 text-sm text-muted tabular">
+            <Spinner className="size-3.5" />
+            <span className="max-md:sr-only">Exporting {formatNumber(exported)}…</span>
+          </span>
+        )}
+        <Menu
+          trigger={
+            <IconButton label="Import and export">
+              <MoreHorizontal className="size-4" />
+            </IconButton>
+          }
+          items={[
+            ...(boot.canWrite
+              ? [
+                  {
+                    label: `Import ${words.many} from a CSV file`,
+                    icon: <FileUp className="size-3.5" />,
+                    onSelect: () => void navigate({ to: "/import", search: { entity } }),
+                  },
+                ]
+              : []),
+            {
+              label: "Export this view to a CSV file",
+              icon: <Download className="size-3.5" />,
+              disabled: exported !== null,
+              onSelect: onExport,
+            },
+          ]}
+        />
         {boot.canWrite && (
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openCreate(entity)}>
             <span className="max-md:sr-only">New {words.one}</span>

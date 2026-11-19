@@ -132,8 +132,9 @@ and audit rows are the most frequent writes, and nothing looks them up by ID.
 
 ### D-27 One primary email per person, plus extra addresses
 
-`people.email` is indexed. Extra addresses are rows in `person_emails`. **Reason:** most people have one
-address, so most inserts cost no extra write. A merge keeps the second address.
+`people.email` has a unique index: two people cannot have the same primary address. `person_emails` holds
+only the extra addresses, which a merge writes. **Reason:** most people have one address, so an insert
+costs no extra row. A lookup by address reads the two tables. See D-89.
 
 ### D-28 One currency per workspace
 
@@ -160,8 +161,9 @@ unbounded scan can use the daily read limit in a few page loads.
 
 ### D-40 An import stops at 80,000 rows written per day
 
-The import records its own writes. It pauses at the cap and resumes after the daily reset. The cap is a
-setting. **Reason:** an import that uses the full daily limit stops all other work in the CRM.
+The import records its own writes. It pauses at the cap and resumes after the daily reset. The cap is the
+variable `IMPORT_DAILY_WRITE_CAP`. **Reason:** an import that uses the full daily limit stops all other
+work in the CRM. See D-86 for the details.
 
 ### D-41 An import writes no per-row timeline entry and sends no per-row webhook
 
@@ -292,6 +294,106 @@ The deal table always filters by the pipeline that the page shows. The board doe
 
 A saved view stores the instant in UTC. A member in another time zone sees the same records, not the same
 calendar day.
+
+## Import, export, merge and dashboard
+
+### D-81 An imported person is a duplicate when the email is the same
+
+When the row and the existing person both have no email, the same name makes a duplicate. A row with an
+email never matches by name. **Reason:** two people can have the same name. An email belongs to one person.
+**Trade-off:** a file without emails cannot update people that have an email.
+
+### D-82 The choice "Do not compare names" cannot make two people with one email
+
+The primary email is unique (D-89). With this choice, a row with an email that exists is a row error.
+A row without an email makes a new person.
+
+### D-83 Companies match by name. Deals have no duplicate check
+
+A company is a duplicate when its name is the same after normalisation: case, spaces and punctuation do
+not count. If two companies have that name, the oldest company gets the rows. Each deal row makes a new
+deal. **Reason:** a deal has no natural key. Two deals with one name for one company are normal.
+
+### D-84 The import creates tags and companies. It does not create users or options
+
+- A company name that does not exist makes a new company.
+- A tag name that does not exist makes a new tag.
+- An owner email that is not an active member gives the default owner of the import.
+- A value that is not an option of a select field is a row error.
+
+**Reason:** tags and companies are data. Users and field options are configuration.
+
+### D-85 The choice "Update" changes only the fields that have a value in the row
+
+An empty cell never clears a field. Tags from the row are added; no tag is removed. A row that changes
+nothing counts as skipped.
+
+### D-86 The daily write limit of imports is for the workspace, not for one import
+
+The app adds the real `rows_written` of each batch. All imports of the UTC day count together.
+The default limit is 80,000 rows. `IMPORT_DAILY_WRITE_CAP=0` removes the limit; use this on the paid plan.
+The check runs before a batch, so the total can pass the limit by one batch (about 1,500 rows).
+The writes of normal work are not in this number.
+
+### D-87 A member continues or cancels only the member's own imports
+
+An admin continues or cancels all imports. All members see the list of recent imports.
+
+### D-88 To continue an import, the user selects the same file again
+
+The file stays in the browser; the server stores no file. The app checks the row count and the mapped
+columns of the file. It does not compare the contents. **Trade-off:** a changed file with the same number
+of rows continues from the stored row.
+
+### D-89 The primary email of a person is unique in the database
+
+`people_email` is a unique partial index. The table `person_emails` holds only extra addresses.
+**Reason:** the unique index lets one SQL statement skip duplicates in a batch, and removes one row
+written per person. Migration `0002_indexes.sql` deletes the copies of primary addresses.
+
+### D-90 Merge rules
+
+- The open record stays. The duplicate is deleted.
+- A field of the kept record wins. An empty field takes the value of the duplicate.
+- The user can take a field from the duplicate. The first and the last name of a person move together.
+- Custom fields and tags are joined.
+- The timeline, the tasks, the deal links and the people of a company move to the kept record.
+- An email address of the duplicate that is not the final primary address becomes an extra address.
+- The timeline gets one entry "Merged with …". The entry stores the fields of the deleted record.
+- A merge is one database batch. It cannot be undone in the app.
+
+### D-91 The dashboard reads live data for deals and a daily summary for activity
+
+- Open value by stage: a live query on the board index. Cost: one row read for each open deal.
+- Deals won and lost: a live query on the index `deals_closed`. Days are the days of the viewer.
+- Activity by member: the table `stats_daily`. It counts notes, calls, meetings and emails by UTC day.
+  The cron job and each dashboard request add the new timeline entries one time.
+
+**Trade-off:** activity near midnight can count on the next or the previous day for a viewer who is not
+in UTC. An entry that a user deletes later stays counted.
+
+### D-92 A deal that an import marks as won or lost closes at the time of the import
+
+The file has no close time. The dashboard then shows these deals on the day of the import.
+
+### D-93 Export rules
+
+- The export has the records of the open view: its filter and its columns.
+- The order is the order of creation, not the order of the view. **Reason:** this order has an index, so an
+  export of any size works.
+- One request returns 500 records at most. The browser builds the file.
+- Cells have names, not IDs. The owner cell has the email of the member, so an import finds the member.
+- A cell that starts with `=`, `@`, tab or carriage return gets a `'` in front. So does a cell that
+  starts with `+` or `-` and has a letter. **Reason:** a spreadsheet program must not run a record value
+  as a formula. A phone number such as `+1 555 0100` stays as it is.
+- The file starts with a byte order mark, so that Excel reads UTF-8.
+- The first page of an export writes one audit entry.
+
+### D-94 The charts are HTML and CSS, not SVG and not a chart library
+
+**Reason:** the two charts are bar charts. HTML bars follow the width of the page without measurement
+code. "Won" has the accent colour and "Lost" is grey, so the interface keeps one accent colour. Each
+chart has a table view with the same numbers.
 
 ## Tooling
 

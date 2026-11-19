@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Merge, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { Entity } from "../../../shared/config";
 import type { AnyRecord, Filter } from "../../../shared/types";
@@ -22,6 +22,7 @@ import {
   type RecordOf,
 } from "../../lib/records";
 import { AddTask, TaskRow, useTasks, type TaskQuery } from "../tasks/tasks";
+import { MergeDialog } from "./MergeDialog";
 import { EditableField } from "./EditableField";
 import { detailFields } from "./fields";
 import { Timeline } from "./Timeline";
@@ -176,6 +177,7 @@ export function RecordPage<E extends Entity>({ entity, id, subtitle, banner, rel
   const query = useRecord(entity, id);
   const remove = useDeleteRecords(entity);
   const [confirm, setConfirm] = useState(false);
+  const [merging, setMerging] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const listPath = `/${ENTITY_PATH[entity]}`;
 
@@ -229,6 +231,12 @@ export function RecordPage<E extends Entity>({ entity, id, subtitle, banner, rel
                 }
                 items={[
                   {
+                    label: "Merge with a duplicate",
+                    icon: <Merge className="size-3.5" />,
+                    onSelect: () => setMerging(true),
+                  },
+                  "separator",
+                  {
                     label: `Delete ${words.one}`,
                     icon: <Trash2 className="size-3.5" />,
                     danger: true,
@@ -261,6 +269,7 @@ export function RecordPage<E extends Entity>({ entity, id, subtitle, banner, rel
         </div>
       </div>
 
+      <MergeDialog entity={entity} record={record} open={merging} onOpenChange={setMerging} />
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}

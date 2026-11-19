@@ -130,6 +130,59 @@ for (const theme of THEMES) {
       await shot(page, info.project.name, "companies-view", theme);
     });
 
+    test("dashboard", async ({ page }, info) => {
+      await page.goto("/dashboard");
+      await appReady(page);
+      await page.getByRole("heading", { name: "Activity by member" }).waitFor();
+      await page.waitForLoadState("networkidle");
+      await shot(page, info.project.name, "dashboard", theme);
+      await page.locator('button[tabindex="0"][aria-label*=" won, "]').nth(2).focus();
+      await page.getByRole("status").filter({ hasText: /Won ·/ }).waitFor();
+      await shot(page, info.project.name, "dashboard-tooltip", theme);
+      await page.getByRole("heading", { name: "Activity by member" }).scrollIntoViewIfNeeded();
+      await page.getByRole("table", { name: /for each member/ }).scrollIntoViewIfNeeded();
+      await shot(page, info.project.name, "dashboard-activity", theme);
+    });
+
+    test("import and merge", async ({ page }, info) => {
+      await page.goto("/import?entity=person");
+      await appReady(page);
+      await page.waitForLoadState("networkidle");
+      await shot(page, info.project.name, "import-file", theme);
+      const csv = [
+        "Full name,Email address,Organisation,Role,Mobile,Labels,Notes",
+        "Ada Shot,ada.shot@shots.example,Shots Ltd,Founder,+1 555 0100,customer,Met in Lisbon",
+        "Ben Shot,ben.shot@shots.example,Shots Ltd,Engineer,+1 555 0101,customer,",
+        "Cy Shot,not-an-email,Shots Ltd,Designer,,,",
+        'Di Shot,di.shot@shots.example,Other Co,Buyer,+1 555 0103,"lead, referral",',
+      ].join("\n");
+      await page
+        .locator("input[type=file]")
+        .setInputFiles({ name: "contacts.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+      await page.getByRole("table", { name: /first rows of the file/ }).waitFor();
+      await shot(page, info.project.name, "import-columns", theme);
+      await page.getByRole("table", { name: /first rows of the file/ }).scrollIntoViewIfNeeded();
+      await page.getByRole("button", { name: /^Import 4 rows/ }).scrollIntoViewIfNeeded();
+      await shot(page, info.project.name, "import-preview", theme);
+      await page.getByRole("button", { name: /^Import 4 rows/ }).click();
+      await page.getByRole("heading", { name: "The import is complete" }).waitFor();
+      await shot(page, info.project.name, "import-done", theme);
+
+      await openFirst(page, "/people");
+      await page.getByRole("button", { name: "Actions for this person" }).click();
+      await page.getByRole("menuitem", { name: "Merge with a duplicate" }).click();
+      const dialog = page.getByRole("dialog");
+      // The search box starts with the name of the open person. Without text, the list shows the first people.
+      await dialog.getByPlaceholder("Find a person…").fill("");
+      await dialog.getByRole("option").first().waitFor();
+      await page.waitForTimeout(300);
+      await shot(page, info.project.name, "merge-picker", theme);
+      await dialog.getByRole("option").first().click();
+      await dialog.getByRole("button", { name: "Merge the two people" }).waitFor();
+      await page.waitForTimeout(300);
+      await shot(page, info.project.name, "merge-form", theme);
+    });
+
     test("overlays", async ({ page }, info) => {
       await page.goto("/people");
       await appReady(page);

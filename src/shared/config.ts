@@ -32,3 +32,13 @@ export const MAX_VIEWS = 200;
 
 export const ENTITIES = ["person", "company", "deal"] as const;
 export type Entity = (typeof ENTITIES)[number];
+
+/**
+ * The fields that a merge can take from the removed record. A custom field has the key `custom.<fieldId>`.
+ * The first and the last name of a person move together, as `name`.
+ */
+export const MERGE_FIELDS: Record<Entity, readonly string[]> = {
+  person: ["name", "email", "phone", "title", "companyId", "ownerId"],
+  company: ["name", "domain", "phone", "address", "ownerId"],
+  deal: ["name", "value", "ownerId", "companyId", "expectedCloseDate"],
+};

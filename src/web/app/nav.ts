@@ -1,4 +1,14 @@
-import { Building2, CircleDollarSign, Home, ListTodo, Settings, Users, type LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  Building2,
+  CircleDollarSign,
+  FileUp,
+  Home,
+  ListTodo,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -17,5 +27,7 @@ export const NAV: NavItem[] = [
   { to: "/companies", label: "Companies", icon: Building2, key: "c" },
   { to: "/deals", label: "Deals", icon: CircleDollarSign, key: "d", primary: true },
   { to: "/tasks", label: "Tasks", icon: ListTodo, key: "t", primary: true },
+  { to: "/dashboard", label: "Dashboard", icon: BarChart3, key: "b" },
+  { to: "/import", label: "Import", icon: FileUp, key: "i" },
   { to: "/settings", label: "Settings", icon: Settings, key: "s" },
 ];

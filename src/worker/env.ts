@@ -1,3 +1,5 @@
+import { IMPORT_DAILY_WRITE_CAP } from "../shared/config";
+
 /** Bindings and variables of the Worker. Secrets are optional: the app fails closed without them. */
 export interface AppEnv {
   DB: D1Database;
@@ -9,6 +11,8 @@ export interface AppEnv {
   ACCESS_AUD?: string;
   /** Optional. Comma-separated addresses that become admins. Without it, the first user becomes admin. */
   ADMIN_EMAILS?: string;
+  /** Optional. Rows that imports may write in one UTC day. `0` removes the limit. Default: 80000. */
+  IMPORT_DAILY_WRITE_CAP?: string;
   /** Local development only. See docs/decisions.md D-13. */
   DEV_AUTH_BYPASS?: string;
   DEV_USER_EMAIL?: string;
@@ -31,6 +35,8 @@ export interface AppConfig {
   devBypass: { email: string } | null;
   adminEmails: string[];
   devAllowedOrigins: string[];
+  /** Rows that imports may write in one UTC day. 0 means no limit. See docs/decisions.md D-40. */
+  importDailyWriteCap: number;
 }
 
 const list = (value: string | undefined) =>
@@ -38,6 +44,11 @@ const list = (value: string | undefined) =>
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+
+function writeCap(value: string | undefined): number {
+  const n = Number((value ?? "").trim());
+  return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : IMPORT_DAILY_WRITE_CAP;
+}
 
 export function loadConfig(env: Partial<AppEnv>): AppConfig {
   const environment = env.ENVIRONMENT === "development" ? "development" : "production";
@@ -63,5 +74,6 @@ export function loadConfig(env: Partial<AppEnv>): AppConfig {
         : null,
     adminEmails: list(env.ADMIN_EMAILS),
     devAllowedOrigins: dev ? list(env.DEV_ALLOWED_ORIGINS) : [],
+    importDailyWriteCap: writeCap(env.IMPORT_DAILY_WRITE_CAP),
   };
 }

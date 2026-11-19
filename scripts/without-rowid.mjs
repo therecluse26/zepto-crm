@@ -36,9 +36,10 @@ if (process.argv[1] === import.meta.filename) {
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql"))) {
     const path = join(dir, file);
     const before = readFileSync(path, "utf8");
-    // A statement ends at ");" at the start of a line. drizzle-kit writes one column per line.
+    // drizzle-kit writes one column per line, with a tab at the start. A statement ends at ");" at the
+    // start of a line. A table that has the clause already does not match, so the script does not change it.
     const after = before.replace(
-      /CREATE TABLE `(?:__new_)?([a-z_]+)` \(\n([\s\S]*?)\n\);/g,
+      /CREATE TABLE `(?:__new_)?([a-z_]+)` \(\n(?:\t[^\n]*\n)+\);/g,
       (statement, table) =>
         WITHOUT_ROWID_TABLES.includes(table) ? statement.slice(0, -1) + " WITHOUT ROWID;" : statement,
     );

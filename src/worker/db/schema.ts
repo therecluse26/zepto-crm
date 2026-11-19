@@ -128,7 +128,7 @@ export const people = sqliteTable(
     lastName: text().notNull().default(""),
     /** Lowercase "last first". Used for sort. */
     sortName: text().notNull(),
-    /** Lowercase primary address. Extra addresses are in `person_emails`. */
+    /** Lowercase primary address, unique. Extra addresses are in `person_emails`. */
     email: text(),
     phone: text(),
     title: text(),
@@ -143,7 +143,8 @@ export const people = sqliteTable(
   (t) => [
     uniqueIndex("people_id").on(t.id),
     index("people_name").on(t.sortName, t.id),
-    index("people_email")
+    // Unique: one email address is one person. This index is also the duplicate check.
+    uniqueIndex("people_email")
       .on(t.email)
       .where(sql`email IS NOT NULL`),
     index("people_company")
@@ -153,10 +154,19 @@ export const people = sqliteTable(
 );
 
 /** Extra email addresses of a person. Most people have none, so most inserts cost nothing here. */
-export const personEmails = sqliteTable("person_emails", {
-  email: text().primaryKey(),
-  personId: text().notNull(),
-});
+/**
+ * Extra addresses of a person. The primary address is `people.email` and is not in this table.
+ * A merge puts the address of the removed person here, so mail from that address still finds the person.
+ */
+export const personEmails = sqliteTable(
+  "person_emails",
+  {
+    email: text().primaryKey(),
+    personId: text().notNull(),
+  },
+  // A delete and a merge find the extra addresses of a person. Without this index they read the full table.
+  (t) => [index("person_emails_person").on(t.personId)],
+);
 
 export const deals = sqliteTable(
   "deals",
@@ -195,6 +205,10 @@ export const deals = sqliteTable(
     index("deals_company")
       .on(t.companyId, t.id)
       .where(sql`companyId IS NOT NULL`),
+    // The dashboard reads the deals that closed in a period. Only a closed deal is in this index.
+    index("deals_closed")
+      .on(t.pipelineId, t.closedAt)
+      .where(sql`closedAt IS NOT NULL`),
   ],
 );
 

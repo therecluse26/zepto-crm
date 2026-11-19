@@ -1,20 +1,8 @@
 /** Formatting for the viewer: money, dates and times. The server stores UTC; this file shows local time. */
 
-const digitsCache = new Map<string, number>();
-function fractionDigits(currency: string): number {
-  let digits = digitsCache.get(currency);
-  if (digits === undefined) {
-    try {
-      digits =
-        new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-          .maximumFractionDigits ?? 2;
-    } catch {
-      digits = 2;
-    }
-    digitsCache.set(currency, digits);
-  }
-  return digits;
-}
+import { fractionDigits, moneyText, parseMoney } from "../../shared/money";
+
+export { parseMoney };
 
 /** `value` is in minor units, for example cents. */
 export function formatMoney(value: number, currency: string, compact = false): string {
@@ -33,20 +21,7 @@ export function formatMoney(value: number, currency: string, compact = false): s
 }
 
 /** The text of a money input for a value in minor units. */
-export function moneyInputText(value: number, currency: string): string {
-  const digits = fractionDigits(currency);
-  const major = value / 10 ** digits;
-  return Number.isInteger(major) ? String(major) : major.toFixed(digits);
-}
-
-/** Reads "1,200.50" or "1200" as minor units. Returns null if the text is not an amount. */
-export function parseMoney(text: string, currency: string): number | null {
-  const clean = text.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", "."); // prettier-ignore
-  if (clean === "") return 0;
-  const major = Number(clean);
-  if (!Number.isFinite(major) || major < 0) return null;
-  return Math.round(major * 10 ** fractionDigits(currency));
-}
+export const moneyInputText = moneyText;
 
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value);
