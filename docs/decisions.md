@@ -702,7 +702,9 @@ before the new Worker starts, so new code never runs on an old schema.
 fails when the database does not exist yet (read from the Wrangler source, not from the documentation).
 The README shows this step. During that first deploy the Worker is closed, so it runs no query.
 **Cost 2:** the button runs the `build` script and then `deploy`, so the web app builds two times.
-**Not verified** on a real account.
+**Verified on 2026-11-19** for the terminal path on a real account. The first `wrangler deploy` created the
+database and then failed two times with "This Worker does not exist"; a run one minute later passed.
+Wrangler did not write a `database_id` into `wrangler.jsonc`. The deploy button is **not verified**.
 
 ### D-129 `wrangler.jsonc` has no `database_id`
 

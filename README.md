@@ -67,8 +67,11 @@ npx wrangler deploy     # the first time only: this creates the D1 database
 pnpm run deploy         # applies the migrations, then deploys
 ```
 
-`wrangler deploy` writes the ID of the new database into `wrangler.jsonc`. Keep that change. The first
-plain `wrangler deploy` is necessary because the migration command needs a database that exists.
+The first plain `wrangler deploy` is necessary because the migration command needs a database that
+exists. Wrangler finds the database by its name later, so `wrangler.jsonc` does not change.
+
+If the first `wrangler deploy` ends with the error "This Worker does not exist on your account", wait
+one minute and run it again. Cloudflare needs a short time before a new Worker shows in its API.
 
 ## Set up Cloudflare Access
 
@@ -208,10 +211,11 @@ The local sign-in bypass works only when three things are true: `ENVIRONMENT` is
 
 ## What is not verified
 
-This project was built and tested on a local computer only. These items need a real Cloudflare account,
-and nobody has tested them yet:
+The deploy from a terminal was tested on a real Cloudflare account on 2026-11-19: the database, the
+migrations, the cron trigger, the `workers.dev` address and the fail-closed setup page. Nobody has tested
+these items yet:
 
-- The deploy button and the first deploy. The Cloudflare documentation is not clear about a D1 binding
+- The deploy button. The Cloudflare documentation is not clear about a D1 binding
   that has no `database_id`. If the button fails there, run `npx wrangler d1 create crm`, put the ID into
   `wrangler.jsonc` as `database_id`, and push.
 - Sign-in through a real Cloudflare Access application, the `/ext/*` bypass, and the Sign out control.

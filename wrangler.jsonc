@@ -4,6 +4,8 @@
   "name": "crm",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // No extra address for each version. The app needs only one address behind Cloudflare Access.
+  "preview_urls": false,
   "assets": {
     "directory": "./dist/client",
     "not_found_handling": "single-page-application",
