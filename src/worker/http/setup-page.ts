@@ -15,7 +15,7 @@ export function setupPage(): string {
   :root { color-scheme: light dark; }
   body { font: 15px/1.6 system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1.25rem; }
   h1 { font-size: 1.25rem; }
-  code { font: 13px ui-monospace, monospace; padding: .1em .3em; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 4px; }
+  code { font: 13px ui-monospace, monospace; padding: .1em .3em; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 4px; overflow-wrap: break-word; }
   li { margin: .5rem 0; }
 </style>
 </head>

@@ -446,7 +446,7 @@ export function TimelineEntry({
   const where = elsewhere && (
     <>
       {" "}
-      ·{" "}
+      ·{"\u00a0"}
       <Link
         to={recordPath(elsewhere.entity, elsewhere.id)}
         className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
@@ -460,11 +460,15 @@ export function TimelineEntry({
     return (
       <li className="flex items-start gap-3 py-1.5 pl-[5px]">
         <span aria-hidden className="mt-[7px] size-1.5 shrink-0 rounded-full bg-line-strong ring-4 ring-bg" />
-        <p className="min-w-0 flex-1 pl-[9px] text-sm text-muted">
-          <span className="text-fg">{actor}</span> {systemText(item, boot, about?.entity ?? "person")}
-          {where}
-        </p>
-        {time}
+        <div className="flex min-w-0 flex-1 items-start gap-2 pl-[3px]">
+          <p className="min-w-0 flex-1 text-sm text-muted">
+            <span className="text-fg">{actor}</span> {systemText(item, boot, about?.entity ?? "person")}
+            {where}
+          </p>
+          {time}
+          {/* The room of the actions button of an authored entry, so that all times are in one column. */}
+          {mine && <span aria-hidden className="-mr-1.5 size-6 shrink-0 max-md:size-8" />}
+        </div>
       </li>
     );
   }

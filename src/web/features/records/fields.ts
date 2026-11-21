@@ -78,7 +78,7 @@ const company: FieldModel = {
   key: "companyId",
   label: "Company",
   kind: "company",
-  width: 180,
+  width: 150,
   get: (record) => {
     const r = record as Person | Deal;
     return r.companyId ? ({ id: r.companyId, name: r.companyName ?? "" } satisfies RecordLink) : null;
@@ -91,9 +91,9 @@ const company: FieldModel = {
     };
   },
 };
-const owner = plain("ownerId", "Owner", "user", 150, { sortable: false });
-const tags = plain("tagIds", "Tags", "tags", 180, { sortable: false });
-const created = plain("createdAt", "Created", "time", 120, readOnly);
+const owner = plain("ownerId", "Owner", "user", 140, { sortable: false });
+const tags = plain("tagIds", "Tags", "tags", 130, { sortable: false });
+const created = plain("createdAt", "Created", "time", 112, readOnly);
 
 function customField(def: FieldDef): FieldModel {
   const kind: FieldKind = def.type === "multiselect" ? "multiselect" : def.type;
@@ -117,13 +117,13 @@ export function fieldsFor(entity: Entity, boot: Boot): FieldModel[] {
     .map(customField);
   if (entity === "person") {
     return [
-      plain("name", "Name", "name", 220, { ...readOnly, show: "table" }),
+      plain("name", "Name", "name", 180, { ...readOnly, show: "table" }),
       plain("firstName", "First name", "text", 150, { show: "detail" }),
       plain("lastName", "Last name", "text", 150, { show: "detail" }),
-      plain("email", "Email", "email", 230),
+      plain("email", "Email", "email", 206),
       company,
-      plain("title", "Job title", "text", 190),
-      plain("phone", "Phone", "phone", 150),
+      plain("title", "Job title", "text", 134),
+      plain("phone", "Phone", "phone", 124),
       owner,
       tags,
       ...custom,
@@ -145,9 +145,9 @@ export function fieldsFor(entity: Entity, boot: Boot): FieldModel[] {
   }
   const pipelines = boot.activePipelines;
   return [
-    plain("name", "Name", "name", 260, { ...readOnly, show: "table" }),
+    plain("name", "Name", "name", 240, { ...readOnly, show: "table" }),
     plain("name", "Name", "text", 260, { required: true, show: "detail" }),
-    plain("value", "Value", "money", 120),
+    plain("value", "Value", "money", 110),
     {
       key: "pipelineId",
       label: "Pipeline",
@@ -165,11 +165,11 @@ export function fieldsFor(entity: Entity, boot: Boot): FieldModel[] {
         };
       },
     },
-    plain("stageId", "Stage", "stage", 150, { sortable: false, required: true }),
+    plain("stageId", "Stage", "stage", 140, { sortable: false, required: true }),
     plain("status", "Status", "status", 90, { ...readOnly, sortable: false, show: "table" }),
     company,
     owner,
-    plain("expectedCloseDate", "Expected close", "date", 140),
+    plain("expectedCloseDate", "Expected close", "date", 130),
     tags,
     ...custom,
     created,

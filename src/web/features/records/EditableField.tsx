@@ -54,10 +54,10 @@ function renderValue(field: FieldModel, value: unknown, boot: Boot): ReactNode {
     case "number":
       return <span className="tabular">{formatNumber(value as number)}</span>;
     case "date":
-      return <span className="tabular">{formatDate(value as string)}</span>;
+      return <span className="truncate tabular">{formatDate(value as string)}</span>;
     case "time":
       return (
-        <span className="text-muted" title={formatDateTime(value as number)}>
+        <span className="truncate text-muted" title={formatDateTime(value as number)}>
           {relativeTime(value as number)}
         </span>
       );
@@ -271,7 +271,7 @@ function SelectEditor({
           onCancel();
         }
       }}
-      className={editorClass[variant]}
+      className={cn(editorClass[variant], "pr-8")}
     >
       {(!required || value === null) && <option value="">None</option>}
       {!known && <option value={value}>Unknown</option>}

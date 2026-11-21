@@ -34,6 +34,8 @@
   --overlay: rgb(28 26 23 / 0.35);
   /* The grey of a chart series that is not the subject. 3:1 or more against the surface. */
   --chart-quiet: #8a857c;
+  /* The arrow of a select. A data address cannot read a CSS variable, so each theme has its own. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235f5a52' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
 
   --tag-gray: #5f5a52;
   --tag-gray-soft: #eeebe6;
@@ -76,6 +78,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
   --overlay: rgb(0 0 0 / 0.55);
   --chart-quiet: #6f6a62;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23aba69d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
 
   --tag-gray: #b5b0a7;
   --tag-gray-soft: #2a2825;
@@ -181,6 +184,31 @@
   }
   input::placeholder,
   textarea::placeholder {
+    color: var(--subtle);
+  }
+  /* The select of the browser, with the arrow of the app in place of the arrow of the browser. */
+  select {
+    appearance: none;
+    background-image: var(--chevron);
+    background-repeat: no-repeat;
+    background-position: right 0.4rem center;
+    background-size: 1.1rem;
+    text-overflow: ellipsis;
+  }
+  /* A date input: a quiet calendar icon, and the look of a placeholder while it is empty. */
+  input[type="date"] {
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0.125rem;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+  input[type="date"]:hover::-webkit-calendar-picker-indicator {
+    opacity: 0.9;
+  }
+  input[type="date"][data-empty]:not(:focus)::-webkit-datetime-edit {
     color: var(--subtle);
   }
   /* iOS zooms the page when a focused input has text smaller than 16px. */

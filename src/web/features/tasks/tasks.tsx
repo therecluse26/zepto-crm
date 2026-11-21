@@ -232,6 +232,7 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
   const owner = boot.userById(task.ownerId);
   const readOnly = !boot.canWrite;
   const cancelled = useRef(false);
+  const withRecord = showRecord && task.entity !== null && task.recordId !== null;
 
   return (
     <li className="group flex min-h-9 items-center gap-2 rounded-md px-2 hover:bg-fill max-md:min-h-12">
@@ -281,7 +282,9 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
             disabled={readOnly}
             onClick={() => setEditing(true)}
             className={cn(
-              "min-w-0 cursor-text truncate rounded-sm py-1 text-left text-sm",
+              "cursor-text truncate rounded-sm py-1 text-left text-sm",
+              // The title comes first. The record name gets the room that stays, and 35% at least.
+              withRecord ? "max-w-[65%] shrink-0" : "min-w-0",
               done && "text-subtle line-through",
             )}
           >
@@ -290,7 +293,7 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
           {showRecord && task.entity && task.recordId && (
             <Link
               to={recordPath(task.entity, task.recordId)}
-              className="max-w-[40%] shrink-0 truncate text-xs text-muted hover:text-fg hover:underline"
+              className="min-w-0 truncate text-xs text-muted hover:text-fg hover:underline"
             >
               {task.recordName ?? "Record"}
             </Link>
@@ -386,7 +389,7 @@ export function AddTask({
         aria-label="Due date of the new task"
         value={dueDate}
         onChange={(event) => setDueDate(event.target.value)}
-        className="w-[130px] shrink-0 max-md:w-[140px]"
+        className="w-[132px] shrink-0 max-md:w-[160px]"
       />
       <Button type="submit" disabled={title.trim() === ""}>
         Add

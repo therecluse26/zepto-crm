@@ -38,7 +38,7 @@ export function HomePage() {
     <div className="flex h-full flex-col">
       <PageHeader title={`Hello, ${first}`} />
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin">
-        <div className="mx-auto grid max-w-5xl gap-x-10 gap-y-8 px-2 py-6 md:grid-cols-2 md:px-6">
+        <div className="mx-auto grid max-w-[1120px] gap-x-10 gap-y-8 px-2 py-6 md:grid-cols-2 md:px-6">
           <Panel
             title="My open tasks"
             action={

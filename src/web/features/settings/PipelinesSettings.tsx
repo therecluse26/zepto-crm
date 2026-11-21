@@ -227,12 +227,14 @@ function PipelineCard({ pipeline, only }: { pipeline: Pipeline; only: boolean })
           </ol>
           {admin && stages.length < MAX_STAGES_PER_PIPELINE && (
             <form
-              className="mt-1.5 flex items-center gap-1.5 pl-[26px]"
+              className="mt-1.5 flex items-center gap-1.5"
               onSubmit={(event) => {
                 event.preventDefault();
                 add();
               }}
             >
+              {/* The room of the stage number, so that this input starts where the stage names start. */}
+              <span aria-hidden className="w-5 shrink-0" />
               <Input
                 aria-label="Name of a new stage"
                 placeholder="Add a stage…"
@@ -365,7 +367,7 @@ export function PipelinesSettings() {
         title="Pipelines"
         action={
           boot.isAdmin && (
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
               New pipeline
             </Button>
           )

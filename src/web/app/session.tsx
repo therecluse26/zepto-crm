@@ -103,7 +103,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
 }
 
 function SetupScreen() {
-  const code = "rounded-sm border border-line bg-fill px-1 py-0.5 font-mono text-xs text-fg break-all";
+  const code = "rounded-sm border border-line bg-fill px-1 py-0.5 font-mono text-xs text-fg break-words";
   return (
     <FullPage title={`${PRODUCT_NAME} is installed. Sign-in is not set up.`}>
       <p>The app serves no data until Cloudflare Access protects it. Do these steps once:</p>

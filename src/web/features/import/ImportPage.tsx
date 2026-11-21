@@ -591,7 +591,7 @@ export function ImportPage() {
 
       <Step n={2} title="Match the columns to fields">
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
-          <div className="grid grid-cols-[1fr_1fr] gap-3 border-b border-line px-3 py-1.5 text-xs font-medium text-muted md:grid-cols-[1fr_1.4fr_1fr]">
+          <div className="grid grid-cols-[2fr_3fr] gap-3 border-b border-line px-3 py-1.5 text-xs font-medium text-muted md:grid-cols-[1fr_1.4fr_1fr]">
             <span>Column in the file</span>
             <span className="max-md:hidden">First values</span>
             <span>Field</span>
@@ -606,7 +606,7 @@ export function ImportPage() {
             return (
               <div
                 key={headerName}
-                className="grid grid-cols-[1fr_1fr] items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0 md:grid-cols-[1fr_1.4fr_1fr]"
+                className="grid grid-cols-[2fr_3fr] items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0 md:grid-cols-[1fr_1.4fr_1fr]"
               >
                 <span className="min-w-0 truncate text-sm font-medium" title={headerName}>
                   {headerName}

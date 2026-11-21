@@ -31,7 +31,7 @@ export function MembersSettings() {
           return (
             <li key={user.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
               <Avatar name={user.name} size="md" />
-              <div className="min-w-0 flex-1 basis-40">
+              <div className="min-w-0 flex-1 basis-32">
                 <div className="flex items-center gap-2 truncate text-sm font-medium">
                   <span className="truncate">{user.name}</span>
                   {self && <span className="text-xs font-normal text-subtle">you</span>}
@@ -48,7 +48,7 @@ export function MembersSettings() {
                     onChange={(event) =>
                       update.mutate({ id: user.id, role: event.target.value as UserRef["role"] })
                     }
-                    className="w-28"
+                    className="w-auto"
                   >
                     <option value="admin">Admin</option>
                     <option value="member">Member</option>

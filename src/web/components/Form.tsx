@@ -7,7 +7,9 @@ const control =
   "disabled:opacity-60 aria-[invalid=true]:border-danger";
 
 export function Input({ className, ...rest }: ComponentProps<"input">) {
-  return <input className={cn(control, "h-8 max-md:h-10", className)} {...rest} />;
+  // An empty date input shows its pattern (mm/dd/yyyy). The style sheet gives it the look of a placeholder.
+  const empty = rest.type === "date" && rest.value === "" ? "" : undefined;
+  return <input data-empty={empty} className={cn(control, "h-8 max-md:h-10", className)} {...rest} />;
 }
 
 export function Textarea({ className, ...rest }: ComponentProps<"textarea">) {
@@ -17,7 +19,7 @@ export function Textarea({ className, ...rest }: ComponentProps<"textarea">) {
 /** The select of the browser. It works well with a keyboard, a screen reader and a phone. */
 export function NativeSelect({ className, children, ...rest }: ComponentProps<"select">) {
   return (
-    <select className={cn(control, "h-8 pr-7 max-md:h-10", className)} {...rest}>
+    <select className={cn(control, "h-8 pr-8 max-md:h-10", className)} {...rest}>
       {children}
     </select>
   );

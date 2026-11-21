@@ -57,10 +57,10 @@ function Properties({ entity, record }: { entity: Entity; record: AnyRecord }) {
   const update = useUpdateRecord(entity);
   const fields = detailFields(entity, boot);
   return (
-    <dl data-properties className="-mx-2 grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-2">
+    <dl data-properties className="-mx-2 grid grid-cols-[124px_minmax(0,1fr)] items-start gap-x-2">
       {fields.map((field) => (
         <div key={`${field.key}:${field.kind}`} className="contents">
-          <dt className="truncate py-1.5 pl-2 text-sm text-muted max-md:py-2.5">{field.label}</dt>
+          <dt className="py-[3px] pl-2 text-sm break-words text-muted max-md:py-[6px]">{field.label}</dt>
           <dd className="min-w-0 text-sm">
             <EditableField
               field={field}
@@ -263,7 +263,7 @@ export function RecordPage<E extends Entity>({ entity, id, subtitle, banner, rel
           {related?.(record)}
         </aside>
         <div className="md:order-1 md:overflow-y-auto scroll-thin">
-          <div className="mx-auto max-w-2xl px-4 py-5 md:px-6">
+          <div className="mx-auto max-w-3xl px-4 py-5 md:px-6">
             <Timeline entity={entity} id={id} />
           </div>
         </div>

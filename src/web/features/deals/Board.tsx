@@ -128,7 +128,7 @@ function Column({
   return (
     <section
       aria-label={`${stage.name}, ${ids.length} deals`}
-      className="flex max-h-full w-[272px] shrink-0 snap-center flex-col rounded-lg bg-fill max-md:w-[82vw]"
+      className="flex max-h-full snap-center flex-col rounded-lg bg-fill max-md:w-[82vw] max-md:shrink-0 md:max-w-[380px] md:min-w-[272px] md:flex-1 md:basis-0"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
         <h2 className="min-w-0 truncate text-sm font-semibold">{stage.name}</h2>
@@ -325,7 +325,7 @@ export function Board({ pipeline }: { pipeline: Pipeline }) {
         {/* No rotation on the overlay: the keyboard sensor compares its left edge with the cards of each stage. */}
         <DragOverlay dropAnimation={null}>
           {active && (
-            <div className={cn(cardClass, "w-[260px] cursor-grabbing border-line-strong shadow-pop")}>
+            <div className={cn(cardClass, "w-full cursor-grabbing border-line-strong shadow-pop")}>
               <CardBody deal={active} />
             </div>
           )}
