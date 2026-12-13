@@ -26,12 +26,28 @@ export interface TaskQuery {
 
 type TaskData = InfiniteData<Page<Task>, string | undefined>;
 
+/** Deleted tasks whose "Undo" message still shows. The server still has them; the lists hide them (D-134). */
+const pendingDeletes = new Set<string>();
+
+function hidePendingDeletes(data: TaskData): TaskData {
+  if (pendingDeletes.size === 0) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.filter((t) => !pendingDeletes.has(t.id)),
+    })),
+  };
+}
+
 export function useTasks(query: TaskQuery) {
   return useInfiniteQuery({
     queryKey: [...keys.tasks(), query],
     queryFn: ({ pageParam, signal }) => apiGet<Page<Task>>("/tasks", { ...query, cursor: pageParam }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // A list that loads again while an "Undo" message shows must not bring the task back.
+    select: hidePendingDeletes,
   });
 }
 
@@ -86,17 +102,44 @@ export function useUpdateTask() {
   });
 }
 
+/**
+ * Deletes a task with a chance to undo it (D-134). The task leaves every list at once and a message
+ * offers "Undo". The request goes to the server only when the message goes away without "Undo".
+ */
 export function useDeleteTask() {
   const caches = useTaskCaches();
-  return useMutation({
-    mutationFn: (id: string) => apiDelete<unknown>(`/tasks/${id}`),
-    onMutate: async (id) => ({ undo: await caches.edit((items) => items.filter((task) => task.id !== id)) }),
-    onError: (error, _id, context) => {
-      context?.undo();
-      toast.error(errorText(error));
-    },
-    onSettled: () => void caches.client.invalidateQueries({ queryKey: keys.tasks(), refetchType: "none" }),
-  });
+  const { client } = caches;
+  // The row is gone by the time the request is sent, so this uses the client, not a mutation hook.
+  const reload = (refetchType: "active" | "none") =>
+    void client.invalidateQueries({ queryKey: keys.tasks(), refetchType });
+  return async (task: Task) => {
+    pendingDeletes.add(task.id);
+    await caches.edit((items) => items.filter((t) => t.id !== task.id));
+    toast.info(
+      `Deleted the task “${task.title}”`,
+      {
+        label: "Undo",
+        run: () => {
+          pendingDeletes.delete(task.id);
+          reload("active");
+        },
+      },
+      () => {
+        apiDelete<unknown>(`/tasks/${task.id}`).then(
+          () => {
+            pendingDeletes.delete(task.id);
+            reload("none");
+          },
+          (error: unknown) => {
+            // The task is still on the server, so it shows again.
+            pendingDeletes.delete(task.id);
+            reload("active");
+            toast.error(errorText(error));
+          },
+        );
+      },
+    );
+  };
 }
 
 export interface NewTask {
@@ -330,7 +373,7 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
               label: "Delete task",
               icon: <Trash2 className="size-3.5" />,
               danger: true,
-              onSelect: () => remove.mutate(task.id),
+              onSelect: () => void remove(task),
             },
           ]}
         />
