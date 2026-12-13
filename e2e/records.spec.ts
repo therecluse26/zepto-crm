@@ -190,6 +190,30 @@ test("a deleted task can be undone, and is deleted when the message goes away", 
   await expect(task).toBeHidden();
 });
 
+test("a group of tasks can be closed, and stays closed after a reload", async ({ page }) => {
+  const title = `Group check ${stamp}`;
+  await page.goto("/tasks");
+  await appReady(page);
+  await page.getByRole("textbox", { name: "New task", exact: true }).fill(title);
+  await page.keyboard.press("Enter");
+  const task = page.getByRole("checkbox", { name: `Done: ${title}` });
+  await expect(task).toBeVisible();
+
+  const group = page.getByRole("button", { name: /^No due date/ });
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(task).toBeHidden();
+
+  await page.reload();
+  await appReady(page);
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(task).toBeHidden();
+
+  await group.click();
+  await expect(task).toBeVisible();
+});
+
 test("the keyboard moves through a table and the command palette", async ({ page }) => {
   await page.goto("/companies");
   await appReady(page);

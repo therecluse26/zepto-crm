@@ -1,5 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { ListTodo } from "lucide-react";
+import { ChevronDown, ListTodo } from "lucide-react";
+import { useState } from "react";
 import type { Task } from "../../../shared/types";
 import { useBoot } from "../../app/session";
 import { PageHeader, Segmented } from "../../components/Bits";
@@ -19,29 +20,70 @@ const GROUPS: { state: DueState; label: string; tone?: string }[] = [
   { state: "none", label: "No due date" },
 ];
 
-/** Open tasks in groups by due date. */
+const COLLAPSED_KEY = "tasks.collapsedGroups";
+
+/** The groups that the user closed. The choice stays in this browser. */
+function useCollapsedGroups(): [Set<DueState>, (state: DueState) => void] {
+  const [collapsed, setCollapsed] = useState<Set<DueState>>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+      return new Set(Array.isArray(saved) ? (saved as DueState[]) : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggle = (state: DueState) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(state)) next.add(state);
+      try {
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+      } catch {
+        // Private mode. The choice lasts until the page closes.
+      }
+      return next;
+    });
+  return [collapsed, toggle];
+}
+
+/** Open tasks in groups by due date. A click on the title of a group closes or opens it. */
 export function TaskGroups({ tasks }: { tasks: Task[] }) {
+  const [collapsed, toggle] = useCollapsedGroups();
   return (
     <>
       {GROUPS.map((group) => {
         const items = tasks.filter((task) => dueState(task.dueDate) === group.state);
         if (items.length === 0) return null;
+        const open = !collapsed.has(group.state);
+        const listId = `task-group-${group.state}`;
         return (
           <section key={group.state} aria-label={group.label} className="mb-5">
-            <h2
-              className={cn(
-                "mb-1 flex items-baseline gap-2 px-2 text-xs font-semibold tracking-wide uppercase",
-                group.tone ?? "text-muted",
-              )}
-            >
-              {group.label}
-              <span className="font-normal text-subtle tabular">{items.length}</span>
+            <h2>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => toggle(group.state)}
+                className={cn(
+                  "mb-1 flex w-full items-center gap-2 rounded px-2 py-0.5 text-left text-xs font-semibold tracking-wide uppercase hover:bg-fill",
+                  group.tone ?? "text-muted",
+                )}
+              >
+                <ChevronDown
+                  aria-hidden
+                  className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")}
+                />
+                {group.label}
+                <span className="font-normal text-subtle tabular">{items.length}</span>
+              </button>
             </h2>
-            <ul>
-              {items.map((task) => (
-                <TaskRow key={task.id} task={task} />
-              ))}
-            </ul>
+            {open && (
+              <ul id={listId}>
+                {items.map((task) => (
+                  <TaskRow key={task.id} task={task} />
+                ))}
+              </ul>
+            )}
           </section>
         );
       })}
