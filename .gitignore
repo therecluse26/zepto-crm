@@ -10,3 +10,4 @@ artifacts/
 .e2e-state/
 *.tsbuildinfo
 .DS_Store
+.evidence/

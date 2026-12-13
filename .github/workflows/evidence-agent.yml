@@ -1,0 +1,102 @@
+# A headless Claude Code agent records and posts evidence on every PR, with no
+# human in the loop. The app needs no external services: .evidence.json → app
+# seeds a local D1 database and starts `wrangler dev` with the local sign-in
+# bypass, the same way scripts/e2e-server.mjs does for the e2e tests.
+#
+# Secrets:
+#   ANTHROPIC_API_KEY     for Claude Code
+#   EVIDENCE_GH_TOKEN     a personal access token (classic, or fine-grained with
+#                         Contents, Pull requests and Issues read/write on this
+#                         repo), ideally from a dedicated bot account added as a
+#                         collaborator with Write access. GitHub's attachment
+#                         upload rejects the Actions GITHUB_TOKEN and other App
+#                         installation tokens, so inline videos and images need
+#                         a personal token.
+#
+# Requires gh 2.99+ for `gh pr comment --attach`; the Tools step upgrades gh if
+# the runner's copy is older.
+name: evidence-agent
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: evidence-agent-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    # Never run with secrets on PRs from forks, and wait until a draft is ready.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # pnpm comes from package.json → packageManager.
+      - name: pnpm
+        run: corepack enable && pnpm --version
+
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          # gh 2.99+ is needed for --attach (inline video and image upload).
+          if ! printf '2.99.0\n%s\n' "$(gh --version | head -1 | awk '{print $3}')" | sort -V -C; then
+            echo "gh is older than 2.99; installing the current release from cli.github.com"
+            curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+              | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+              | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+            sudo apt-get update && sudo apt-get install -y gh
+          fi
+          gh --version
+          npm install -g @anthropic-ai/claude-code
+          git clone --depth 1 https://github.com/therecluse26/evidence-kit "$RUNNER_TEMP/evidence-kit"
+          npm install -g "$RUNNER_TEMP/evidence-kit"
+          evidence-kit --version
+
+      # Only needed for repos with UI changes. Playwright's own install script
+      # pulls Chromium and its system libraries.
+      - name: Browser
+        run: evidence-kit ui install --with-deps
+
+      # Dependencies and the local .dev.vars. The agent seeds the database and
+      # starts the app itself from .evidence.json → app.start.
+      - name: App dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm dev:setup
+
+      - name: Record and post evidence
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ secrets.EVIDENCE_GH_TOKEN }}
+          CI: "true"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          git config user.name "evidence-bot"
+          git config user.email "evidence-bot@users.noreply.github.com"
+          # The prompt goes first: --allowedTools takes several values and would
+          # swallow a prompt placed after it. acceptEdits auto-approves file
+          # edits; "Bash" in --allowedTools lets every shell command run, which
+          # is acceptable here because fork PRs never reach this job. Narrow it
+          # (e.g. "Bash(evidence-kit *),Bash(git *),Bash(npm *)") if you prefer.
+          claude -p \
+            "You are running unattended in CI for PR #${{ github.event.pull_request.number }}. \
+             Follow the evidence-kit:prove-pr skill end to end for this branch against \
+             ${{ github.event.pull_request.base.ref }}: classify, record evidence, review \
+             every artifact yourself, then run evidence-kit post --pr ${{ github.event.pull_request.number }}. \
+             Do not push commits. Do not ask questions; decide and note your decisions in the evidence." \
+            --plugin-dir "$RUNNER_TEMP/evidence-kit" \
+            --permission-mode acceptEdits \
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
