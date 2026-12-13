@@ -18,10 +18,12 @@ export function fractionDigits(currency: string): number {
   return digits;
 }
 
-/** Reads "1,200.50" or "1200" as minor units. Returns null if the text is not an amount. */
+/** Reads "1,200.50" or "1200" as minor units. An empty text is 0. Returns null if the text is not an amount. */
 export function parseMoney(text: string, currency: string): number | null {
+  if (text.trim() === "") return 0;
+  // Text without a digit, for example "TBD", is not an amount.
+  if (!/\d/.test(text)) return null;
   const clean = text.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", "."); // prettier-ignore
-  if (clean === "") return 0;
   const major = Number(clean);
   if (!Number.isFinite(major) || major < 0) return null;
   return Math.round(major * 10 ** fractionDigits(currency));
