@@ -1,0 +1,22 @@
+{
+  "base": "main",
+  "setup": "pnpm install --frozen-lockfile",
+  "test": "pnpm vitest run {files}",
+  "app": {
+    "start": "npx tsx scripts/seed.ts --persist-to .e2e-state/evidence && pnpm build:web && npx wrangler dev --port $PORT --persist-to .e2e-state/evidence --show-interactive-dev-session=false --var ENVIRONMENT:development --var DEV_AUTH_BYPASS:true --var DEV_USER_EMAIL:ada@example.com",
+    "url": "http://localhost:$PORT",
+    "ready": "http://localhost:$PORT/api/me",
+    "port": 8801
+  },
+  "ui_globs": ["src/web/**"],
+  "benchmarks": [],
+  "media": { "max_mb": 10, "width": 1280, "fps": 30 },
+  "post": { "target": "comment" },
+  "gate": {
+    "require_current": true,
+    "allow_failed": false,
+    "skip_label": "no-evidence",
+    "status_context": "evidence"
+  },
+  "transcript": { "max_lines": 200 }
+}

@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "evidence-kit": {
+      "source": {
+        "source": "github",
+        "repo": "therecluse26/evidence-kit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "evidence-kit@evidence-kit": true
+  }
+}
