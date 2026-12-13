@@ -309,6 +309,10 @@ export const tasks = sqliteTable(
     index("tasks_record")
       .on(t.recordId, t.id)
       .where(sql`recordId IS NOT NULL`),
+    // The list of done tasks, newest first. Without it, the list reads and sorts every done task.
+    index("tasks_done")
+      .on(t.doneAt, t.id)
+      .where(sql`doneAt IS NOT NULL`),
   ],
 );
 

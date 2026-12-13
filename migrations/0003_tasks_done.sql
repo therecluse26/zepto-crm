@@ -1,0 +1,1 @@
+CREATE INDEX `tasks_done` ON `tasks` (`doneAt`,`id`) WHERE doneAt IS NOT NULL;
