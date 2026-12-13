@@ -209,6 +209,13 @@ records stays on the list.
 
 It shows with a line through it. **Reason:** the user can undo a wrong click.
 
+### D-134 A deleted task can be undone for five seconds
+
+The task leaves the lists at once and a message offers "Undo". The `DELETE` request goes to the server
+only when the message goes away without "Undo": it timed out, was closed, or a newer message pushed it
+out. **Reason:** "Delete task" is one click in a menu with no question first, and the user can undo a
+wrong click (D-63). **Cost:** if the tab closes within the five seconds, the task is not deleted.
+
 ### D-64 Any member can edit or delete any note, call or meeting
 
 The audit log keeps the text from before the change. **Reason:** a small team corrects its shared records. An owner who wants

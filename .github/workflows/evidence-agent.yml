@@ -65,17 +65,17 @@ jobs:
           npm install -g "$RUNNER_TEMP/evidence-kit"
           evidence-kit --version
 
-      # Only needed for repos with UI changes. Playwright's own install script
-      # pulls Chromium and its system libraries.
-      - name: Browser
-        run: evidence-kit ui install --with-deps
-
       # Dependencies and the local .dev.vars. The agent seeds the database and
       # starts the app itself from .evidence.json → app.start.
       - name: App dependencies
         run: |
           pnpm install --frozen-lockfile
           pnpm dev:setup
+
+      # evidence-kit records with the repo's own Playwright, so install the
+      # Chromium build that matches it (plus its system libraries).
+      - name: Browser
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Record and post evidence
         env:

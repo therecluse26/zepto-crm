@@ -8,6 +8,8 @@ interface ToastItem {
   kind: "info" | "error";
   message: string;
   action?: { label: string; run: () => void };
+  /** Runs when the message goes away without its action: it timed out, was closed, or a newer one pushed it out. */
+  onDismiss?: () => void;
 }
 
 let items: ToastItem[] = [];
@@ -17,19 +19,26 @@ const emit = () => listeners.forEach((l) => l());
 
 function push(item: Omit<ToastItem, "id">, ms: number): void {
   const id = nextId++;
+  const dropped = items.slice(0, -2);
   items = [...items.slice(-2), { ...item, id }];
   emit();
+  dropped.forEach((t) => t.onDismiss?.());
   setTimeout(() => dismiss(id), ms);
 }
 
-function dismiss(id: number): void {
+/** Removes a message. `acted` is true when the user chose its action, so `onDismiss` does not run. */
+function dismiss(id: number, acted = false): void {
+  const item = items.find((t) => t.id === id);
+  if (!item) return;
   items = items.filter((t) => t.id !== id);
   emit();
+  if (!acted) item.onDismiss?.();
 }
 
 /** Short messages at the bottom of the screen. An error stays longer. */
 export const toast = {
-  info: (message: string, action?: ToastItem["action"]) => push({ kind: "info", message, action }, 5000),
+  info: (message: string, action?: ToastItem["action"], onDismiss?: () => void) =>
+    push({ kind: "info", message, action, onDismiss }, 5000),
   error: (error: unknown) =>
     push({ kind: "error", message: error instanceof Error ? error.message : String(error) }, 8000),
 };
@@ -73,7 +82,7 @@ export function Toaster() {
               className="shrink-0 rounded-md px-2 py-1 font-medium text-accent-text hover:bg-accent-soft"
               onClick={() => {
                 t.action?.run();
-                dismiss(t.id);
+                dismiss(t.id, true);
               }}
             >
               {t.action.label}
