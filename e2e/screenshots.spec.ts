@@ -289,6 +289,10 @@ for (const theme of THEMES) {
       await page.goto("/settings/email");
       await page.getByRole("heading", { name: "Setup" }).waitFor();
       await shot(page, info.project.name, "settings-email", theme);
+      await page
+        .getByRole("heading", { name: "Inbox" })
+        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await shot(page, info.project.name, "settings-email-inbox", theme);
 
       await page.goto("/settings/lead-forms");
       await page.getByRole("list", { name: "Lead forms" }).waitFor();

@@ -19,6 +19,7 @@ server, no seat limit, no record cap and no feature gate. On the Cloudflare free
 - **Merge** of two duplicates. The timeline of both stays.
 - **A dashboard**: open pipeline, won deals, activity for each member.
 - **Email logging**: put the address of the CRM in Bcc, or forward an email to it.
+- **A shared inbox**: customers write to one address, and members reply from the CRM.
 - **Lead capture**: a form on your website creates a person.
 - **Webhooks**: inbound (with a Cal.com adapter) and outbound (signed).
 - **A REST API and an MCP server**, so scripts and AI assistants can work in the CRM.
@@ -37,6 +38,9 @@ The CRM uses one Cloudflare Worker, one D1 database and one Cron Trigger. All th
 | Database rows read     | 5 million each day     | Lists read one page at a time.                                                                  |
 | Database size          | 500 MB                 | Measured: 50,000 people use about 16 MB. Timeline entries and stored emails use the most space. |
 | CPU time               | 10 ms for each request | Not measurable on a local computer. See "What is not verified".                                 |
+
+Replies from the inbox need an email provider. Resend and Brevo have free plans; without a provider,
+members reply from their own mail program.
 
 Sign-in uses Cloudflare Access on the Zero Trust Free plan. Cloudflare asks for payment details when you
 start Zero Trust, and states that it does not charge them on the free plan.
@@ -194,6 +198,50 @@ a customer to it. The CRM puts the email on the timeline of the person with the 
 The CRM accepts email only from the address of an active user. It keeps the text, and it keeps no
 attachment. The page **Settings → Email** in the app shows the rules.
 
+## Set up the inbox (optional)
+
+Customers write to one address, for example `inbox@example.com`. Each email starts or continues a
+conversation on the **Inbox** page. A member assigns it, replies and closes it.
+
+1. Do steps 1 and 2 of "Set up inbound email". The inbox needs the same domain and Email Routing.
+2. In **Email Routing → Settings**, switch on **Subaddressing**. Replies of customers go to
+   `inbox+<token>@example.com`. Without subaddressing, Email Routing rejects them.
+3. Create a routing rule for the inbox address with the action **Send to a Worker** and the Worker of the
+   CRM. Use a different address from the logging address.
+4. Add the secret `INBOX_ADDRESS` with this address, in lowercase and without `+`:
+
+   ```sh
+   npx wrangler secret put INBOX_ADDRESS
+   ```
+
+   Or open the Worker in the dashboard, then **Settings → Variables and Secrets**, and add it with the type
+   **Secret**. Do not use the type **Text**: the next `wrangler deploy` removes text variables that were
+   added in the dashboard.
+
+5. Optional: select an email provider, so that members reply from the CRM. Add two more secrets:
+
+   | Provider                 | `MAIL_PROVIDER` | `MAIL_API_KEY`                         | Free plan                       |
+   | ------------------------ | --------------- | -------------------------------------- | ------------------------------- |
+   | Resend                   | `resend`        | An API key with sending access         | 100 emails a day                |
+   | Brevo                    | `brevo`         | An API key from **SMTP & API**         | 300 emails a day                |
+   | Cloudflare Email Sending | `cloudflare`    | not used: add the `send_email` binding | none: it needs **Workers Paid** |
+
+   At Resend or Brevo, verify the domain of the inbox address. Check that the new DNS records do not
+   replace the MX records of Email Routing.
+   For Cloudflare, set up the domain for sending in **Email Service**. Then add this to `wrangler.jsonc`
+   and deploy:
+
+   ```jsonc
+   "send_email": [{ "name": "SEND_EMAIL" }],
+   ```
+
+Without a provider, the reply box is a link that opens your mail program. The link puts
+`inbox+<token>@…` in Bcc, so your reply also comes into the conversation.
+
+The inbox accepts email from any sender. It accepts 500 emails in one UTC day; set `INBOX_DAILY_CAP` to
+change this. Above the limit, the sender gets a bounce. The inbox never sends an automatic reply.
+**Settings → Email** in the app shows the state of the inbox.
+
 ## Lead forms, webhooks, API tokens
 
 An admin sets these up in the app, below **Settings**. Each page shows the address and the secret to use.
@@ -239,6 +287,9 @@ on 2026-11-23. Nobody has tested these items yet:
 - Path A with two normal Access applications, and the Sign out control.
 - The REST API and the MCP server with a real API token on a deployed Worker.
 - Inbound email through real Email Routing, and a real Cal.com webhook.
+- The inbox through real Email Routing with subaddressing, and a real send through each provider. Resend
+  possibly does not accept the threading headers `In-Reply-To` and `References`.
+- The deploy button with a `send_email` binding in `wrangler.jsonc`.
 - CPU time. The free plan allows 10 ms for each request. Local `wrangler dev` has no CPU limit.
 - The row counts that Cloudflare bills. Local D1 reports the same counters, with the same engine.
 
