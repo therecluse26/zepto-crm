@@ -4,6 +4,7 @@ import {
   CircleDollarSign,
   FileUp,
   Home,
+  Inbox,
   ListTodo,
   MailQuestion,
   Settings,
@@ -24,6 +25,7 @@ export interface NavItem {
 /** The main sections of the app. The sidebar, the bottom bar and the command palette read this list. */
 export const NAV: NavItem[] = [
   { to: "/", label: "Home", icon: Home, key: "h", primary: true },
+  { to: "/inbox", label: "Inbox", icon: Inbox, key: "e" },
   { to: "/people", label: "People", icon: Users, key: "p", primary: true },
   { to: "/companies", label: "Companies", icon: Building2, key: "c" },
   { to: "/deals", label: "Deals", icon: CircleDollarSign, key: "d", primary: true },

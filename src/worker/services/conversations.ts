@@ -1,0 +1,288 @@
+import { z } from "zod";
+import {
+  CONVERSATION_MESSAGES_MAX,
+  INBOX_PREVIEW_MAX,
+  REPLY_CC_MAX,
+  REPLY_TEXT_MAX,
+} from "../../shared/config";
+import { uuidv7 } from "../../shared/id";
+import type { Conversation, ConversationDetail, EmailAddress, Page, TimelineItem } from "../../shared/types";
+import type { Ctx } from "../context";
+import { decodeCursor, encodeCursor } from "../db/cursor";
+import { AppError, forbidden, notFound } from "../errors";
+import { MailSendError, type MailErrorKind } from "../platform/ports";
+import { join, sql, type Sql } from "../platform/sql";
+import { activityInsert } from "./activity-log";
+import { loadWorkspace } from "./bootstrap";
+import { emit } from "./events";
+import { replyAddress } from "./inbox";
+import { invalidField } from "./records/common";
+import { defineService } from "./service";
+import { authoredQuery, conversationMessagesQuery, resolveLinks, timelineFromRow } from "./timeline";
+import { zCursor, zEmail, zId, zLimit, zText } from "./zod";
+
+/** The shared inbox: list, read, assign, close and answer conversations. See docs/plans/email-inbox.md. */
+
+const SELECT = sql`c.id, c.subject, c.status, c.assigneeId, c.personId, c.contactEmail, c.contactName, c.unread,
+  c.lastMessageAt, c.lastDirection, c.preview, c.createdAt, c.updatedAt,
+  (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = c.personId) AS personName`;
+
+function conversationFromRow(row: Record<string, unknown>): Conversation {
+  const name = (row.personName as string | null)?.trim();
+  return {
+    id: row.id as string,
+    subject: row.subject as string,
+    status: row.status as Conversation["status"],
+    assigneeId: (row.assigneeId as string | null) ?? null,
+    personId: (row.personId as string | null) ?? null,
+    personName: row.personId ? name || "Unnamed person" : null,
+    contactEmail: row.contactEmail as string,
+    contactName: row.contactName as string,
+    unread: row.unread === 1,
+    lastMessageAt: row.lastMessageAt as number,
+    lastDirection: row.lastDirection as Conversation["lastDirection"],
+    preview: row.preview as string,
+    createdAt: row.createdAt as number,
+    updatedAt: row.updatedAt as number,
+  };
+}
+
+const cursorSchema = z.object({ t: z.number(), id: z.string() });
+
+export const listConversations = defineService({
+  name: "conversations.list",
+  summary:
+    "Lists the conversations of the shared inbox with one status, newest message first. `assigneeId` is a user ID or `none`.",
+  permission: "records.read",
+  input: z.object({
+    status: z.enum(["open", "closed"]).default("open"),
+    assigneeId: z.union([zId, z.literal("none")]).optional(),
+    cursor: zCursor,
+    limit: zLimit,
+  }),
+  run: async (ctx, input): Promise<Page<Conversation>> => {
+    const cursor = decodeCursor(input.cursor, cursorSchema);
+    const after = cursor ? sql`AND (c.lastMessageAt, c.id) < (${cursor.t}, ${cursor.id})` : sql``;
+    const who =
+      input.assigneeId === undefined
+        ? sql``
+        : input.assigneeId === "none"
+          ? sql`AND c.assigneeId IS NULL`
+          : sql`AND c.assigneeId = ${input.assigneeId}`;
+    const rows = await ctx.db.all(
+      sql`SELECT ${SELECT} FROM conversations c WHERE c.status = ${input.status} ${who} ${after}
+          ORDER BY c.lastMessageAt DESC, c.id DESC LIMIT ${input.limit + 1}`,
+    );
+    const page = rows.slice(0, input.limit).map(conversationFromRow);
+    const last = page[page.length - 1];
+    return {
+      items: page,
+      nextCursor:
+        rows.length > input.limit && last ? encodeCursor({ t: last.lastMessageAt, id: last.id }) : null,
+    };
+  },
+});
+
+async function loadDetail(ctx: Ctx, id: string): Promise<ConversationDetail> {
+  const [conversation, messages] = await ctx.db.batch([
+    sql`SELECT ${SELECT}, c.replyToken FROM conversations c WHERE c.id = ${id}`,
+    conversationMessagesQuery(id, CONVERSATION_MESSAGES_MAX),
+  ]);
+  const row = conversation?.rows[0];
+  if (!row) throw notFound("The conversation");
+  const inbox = ctx.config.inboxAddress;
+  return {
+    ...conversationFromRow(row),
+    replyAddress: inbox ? replyAddress(inbox, row.replyToken as string) : null,
+    messages: (messages?.rows ?? []).map(timelineFromRow).reverse(),
+  };
+}
+
+export const getConversation = defineService({
+  name: "conversations.get",
+  summary:
+    "Returns one conversation with its newest 200 messages, oldest first. It does not mark it as read.",
+  permission: "records.read",
+  input: z.object({ id: zId }),
+  run: (ctx, { id }) => loadDetail(ctx, id),
+});
+
+export const updateConversation = defineService({
+  name: "conversations.update",
+  summary:
+    "Changes the status, the assigned member, the read flag or the person of a conversation. A new person also gets the emails of the conversation that have no person.",
+  permission: "records.write",
+  input: z.object({
+    id: zId,
+    status: z.enum(["open", "closed"]).optional(),
+    assigneeId: zId.nullable().optional(),
+    unread: z.boolean().optional(),
+    personId: zId.optional(),
+  }),
+  run: async (ctx, input): Promise<Conversation> => {
+    const current = await ctx.db.first<{ personId: string | null }>(
+      sql`SELECT personId FROM conversations WHERE id = ${input.id}`,
+    );
+    if (!current) throw notFound("The conversation");
+    if (input.assigneeId) {
+      const user = await ctx.db.first(
+        sql`SELECT 1 AS found FROM users WHERE id = ${input.assigneeId} AND status = 'active'`,
+      );
+      if (!user) throw invalidField("assigneeId", "This member does not exist or is disabled");
+    }
+    const links = input.personId ? await resolveLinks(ctx, "person", input.personId) : null;
+    const now = ctx.clock.now();
+    const set: Sql[] = [];
+    if (input.status !== undefined) set.push(sql`status = ${input.status}`);
+    if (input.assigneeId !== undefined) set.push(sql`assigneeId = ${input.assigneeId}`);
+    if (input.unread !== undefined) set.push(sql`unread = ${input.unread ? 1 : 0}`);
+    if (links) set.push(sql`personId = ${links.personId}`);
+    const statements: Sql[] = [];
+    if (set.length > 0) {
+      const columns = join([...set, sql`updatedAt = ${now}`], sql`, `);
+      statements.push(sql`UPDATE conversations SET ${columns} WHERE id = ${input.id}`);
+    }
+    if (links) {
+      // The emails of the old person move too. An email of another person stays with that person.
+      statements.push(
+        sql`UPDATE activity SET personId = ${links.personId}, companyId = ${links.companyId}
+            WHERE conversationId = ${input.id} AND (personId IS NULL OR personId IS ${current.personId})`,
+      );
+    }
+    statements.push(sql`SELECT ${SELECT} FROM conversations c WHERE c.id = ${input.id}`);
+    const results = await ctx.db.batch(statements);
+    const row = results[results.length - 1]?.rows[0];
+    if (!row) throw notFound("The conversation");
+    return conversationFromRow(row);
+  },
+});
+
+const STATUS: Record<MailErrorKind, number> = { rejected: 422, quota: 429, temporary: 502, config: 503 };
+
+/** The text of the last customer message, as a quote under the reply. */
+function quote(message: TimelineItem | undefined): string {
+  if (!message?.body) return "";
+  const from = (message.data?.from ?? {}) as Partial<EmailAddress>;
+  const who = from.name || from.email || "The customer";
+  const lines = message.body.split(/\r?\n/).map((line) => `> ${line}`);
+  return `\n\nOn ${new Date(message.occurredAt).toUTCString()}, ${who} wrote:\n${lines.join("\n")}`;
+}
+
+const bracketed = (id: string) => `<${id}>`;
+
+/** The `Message-ID` that a provider gives a message, without angle brackets, or null. */
+function messageIdOf(providerId: string): string | null {
+  const id = providerId.replace(/^<|>$/g, "");
+  return /^[^\s<>@]+@[^\s<>@]+$/.test(id) ? id : null;
+}
+
+export const replyToConversation = defineService({
+  name: "conversations.reply",
+  summary:
+    "Sends a reply to the contact of a conversation through the email provider, and adds it to the conversation. Only a signed-in member can send; an API token cannot. The same `id` a second time sends nothing.",
+  permission: "email.send",
+  input: z.object({
+    id: zId,
+    /** The ID of the new message. The browser makes it, so a repeated request sends one email. */
+    messageId: zId.optional(),
+    text: zText(REPLY_TEXT_MAX),
+    cc: z.array(zEmail).max(REPLY_CC_MAX).default([]),
+  }),
+  run: async (ctx, input): Promise<TimelineItem> => {
+    if (ctx.principal.kind !== "user") throw forbidden();
+    const user = ctx.principal.user;
+    const inbox = ctx.config.inboxAddress;
+    if (!inbox || !ctx.mail.enabled) {
+      throw new AppError("email_not_sent", 503, "No email provider is configured", { kind: "config" });
+    }
+    const activityId = input.messageId ?? uuidv7(ctx.clock.now());
+    const [conversation, sent, messages] = await ctx.db.batch([
+      sql`SELECT id, subject, personId, contactEmail, contactName, replyToken,
+            (SELECT companyId FROM people WHERE id = c.personId) AS companyId
+          FROM conversations c WHERE id = ${input.id}`,
+      authoredQuery(activityId),
+      conversationMessagesQuery(input.id, 20),
+    ]);
+    const row = conversation?.rows[0] as
+      | {
+          subject: string;
+          personId: string | null;
+          companyId: string | null;
+          contactEmail: string;
+          contactName: string;
+          replyToken: string;
+        }
+      | undefined;
+    if (!row) throw notFound("The conversation");
+    const existing = sent?.rows[0];
+    if (existing) {
+      const item = timelineFromRow(existing);
+      if (item.conversationId !== input.id) throw invalidField("messageId", "This ID is in use");
+      return item;
+    }
+
+    // Newest first. The threading headers name the messages that have a `Message-ID`.
+    const recent = (messages?.rows ?? []).map(timelineFromRow);
+    const lastIn = recent.find((m) => m.data?.direction === "in");
+    const ids = recent
+      .map((m) => m.data?.messageId)
+      .filter((id): id is string => typeof id === "string" && id !== "")
+      .reverse();
+    const workspace = await loadWorkspace(ctx.db);
+    const from: EmailAddress = { name: `${user.name} (${workspace.name})`, email: inbox };
+    const to: EmailAddress[] = [{ name: row.contactName, email: row.contactEmail }];
+    const cc = input.cc
+      .filter((address) => address !== row.contactEmail && address !== inbox)
+      .map((email) => ({ name: "", email }));
+    const subject = /^re:/i.test(row.subject) ? row.subject : `Re: ${row.subject}`;
+    const lastInId = typeof lastIn?.data?.messageId === "string" ? lastIn.data.messageId : "";
+
+    let providerId: string;
+    try {
+      ({ providerId } = await ctx.mail.send({
+        from,
+        to,
+        cc,
+        replyTo: { name: workspace.name, email: replyAddress(inbox, row.replyToken) },
+        subject,
+        text: `${input.text}${quote(lastIn)}`,
+        ...(lastInId ? { inReplyTo: bracketed(lastInId) } : {}),
+        ...(ids.length > 0 ? { references: ids.map(bracketed) } : {}),
+        idempotencyKey: activityId,
+      }));
+    } catch (err) {
+      if (!(err instanceof MailSendError)) throw err;
+      console.error("reply not sent", ctx.mail.provider, err.kind, err.code);
+      throw new AppError("email_not_sent", STATUS[err.kind], err.message, { kind: err.kind });
+    }
+
+    const now = ctx.clock.now();
+    const sentId = messageIdOf(providerId);
+    const results = await ctx.db.batch([
+      activityInsert(ctx, {
+        id: activityId,
+        kind: "email",
+        occurredAt: now,
+        title: subject,
+        body: input.text,
+        data: { direction: "out", from, to, cc, messageId: sentId, provider: ctx.mail.provider, providerId },
+        actorId: user.id,
+        personId: row.personId,
+        companyId: row.companyId,
+        externalId: `inbox:${sentId ?? providerId}`,
+        conversationId: input.id,
+      }),
+      // A reply marks the conversation as read and gives it to the member, if no member has it.
+      sql`UPDATE conversations SET lastMessageAt = ${now}, lastDirection = 'out', unread = 0,
+            preview = ${input.text.replace(/\s+/g, " ").slice(0, INBOX_PREVIEW_MAX)},
+            assigneeId = COALESCE(assigneeId, ${user.id}), updatedAt = ${now}
+          WHERE id = ${input.id}`,
+      authoredQuery(activityId),
+    ]);
+    const item = results[2]?.rows[0];
+    if (!item) throw notFound("The reply");
+    const reply = timelineFromRow(item);
+    if (reply.personId) emit(ctx, "activity.created", { activity: reply });
+    return reply;
+  },
+});

@@ -34,6 +34,8 @@ export async function appReady(page: Page): Promise<void> {
 /** The address that `wrangler dev` gives to the `email` handler of the Worker. */
 export const LOCAL_EMAIL_PATH = "/cdn-cgi/local/email";
 export const CRM_ADDRESS = "crm@example.com";
+/** The inbox address of the e2e server. See scripts/e2e-server.mjs. */
+export const INBOX_ADDRESS = "inbox@example.com";
 
 /** A raw email (RFC 5322) from the dev user. With `html`, the email has a text part and an HTML part. */
 export function rawEmail(mail: {
@@ -74,8 +76,16 @@ export function rawEmail(mail: {
 }
 
 /** Sends a raw email to the local Email Worker handler, in the way that Email Routing does in production. */
-export async function sendEmail(request: APIRequestContext, baseUrl: string, raw: string): Promise<void> {
-  const url = `${baseUrl}${LOCAL_EMAIL_PATH}?from=${encodeURIComponent("ada@example.com")}&to=${encodeURIComponent(CRM_ADDRESS)}`;
+/** Gives a raw email to the local `email` handler. `envelope` sets the SMTP sender and recipient. */
+export async function sendEmail(
+  request: APIRequestContext,
+  baseUrl: string,
+  raw: string,
+  envelope: { from?: string; to?: string } = {},
+): Promise<void> {
+  const from = envelope.from ?? "ada@example.com";
+  const to = envelope.to ?? CRM_ADDRESS;
+  const url = `${baseUrl}${LOCAL_EMAIL_PATH}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
   const response = await request.post(url, {
     data: Buffer.from(raw),
     headers: { "Content-Type": "message/rfc822" },

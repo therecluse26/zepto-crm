@@ -4,6 +4,8 @@ import { CompaniesPage, CompanyPage } from "../features/companies/pages";
 import { DealPage, DealsPage } from "../features/deals/pages";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { UnmatchedEmailPage } from "../features/email/UnmatchedPage";
+import { ConversationPage } from "../features/inbox/ConversationPage";
+import { InboxPage, type InboxSearch } from "../features/inbox/InboxPage";
 import { HomePage } from "../features/home/HomePage";
 import { ImportPage, parseImportSearch, type ImportSearch } from "../features/import/ImportPage";
 import { PeoplePage, PersonPage } from "../features/people/pages";
@@ -81,6 +83,16 @@ const tasksRoute = createRoute({
 
 const dashboardRoute = at("/dashboard", DashboardPage);
 const unmatchedRoute = at("/emails/unmatched", UnmatchedEmailPage);
+const inboxRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inbox",
+  component: InboxPage,
+  validateSearch: (search: Record<string, unknown>): InboxSearch => ({
+    status: search.status === "closed" ? "closed" : undefined,
+    who: search.who === "mine" || search.who === "none" ? search.who : undefined,
+  }),
+});
+const conversationRoute = at("/inbox/$id", ConversationPage);
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
@@ -152,6 +164,8 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   importRoute,
   unmatchedRoute,
+  inboxRoute,
+  conversationRoute,
   peopleRoute,
   personRoute,
   companiesRoute,

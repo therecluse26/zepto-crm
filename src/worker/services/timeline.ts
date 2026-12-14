@@ -35,6 +35,15 @@ export function authoredQuery(id: string): Sql {
   return sql`SELECT ${SELECT_FULL} FROM activity a WHERE a.id = ${id} AND a.kind IN ('note', 'call', 'meeting', 'email')`;
 }
 
+/**
+ * The newest messages of an inbox conversation, newest first, without the HTML. The index
+ * `activity_conversation` serves it.
+ */
+export function conversationMessagesQuery(conversationId: string, limit: number): Sql {
+  return sql`SELECT ${SELECT} FROM activity a WHERE a.conversationId = ${conversationId}
+    ORDER BY a.occurredAt DESC, a.pk DESC LIMIT ${limit}`;
+}
+
 /** The partial index on `activity.id` covers only these kinds. A lookup by ID must name them. */
 const AUTHORED = sql`a.kind IN ('note', 'call', 'meeting', 'email')`;
 

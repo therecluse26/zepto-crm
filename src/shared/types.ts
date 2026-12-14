@@ -94,6 +94,37 @@ export interface Bootstrap {
   tags: Tag[];
   /** The saved views of the caller and the shared views. */
   views: SavedView[];
+  /** The shared inbox. `address` is null when no inbox address is configured. */
+  inbox: { address: string | null; sending: boolean };
+}
+
+/** One conversation of the shared inbox. See docs/plans/email-inbox.md. */
+export interface Conversation {
+  id: string;
+  subject: string;
+  status: "open" | "closed";
+  assigneeId: string | null;
+  personId: string | null;
+  personName: string | null;
+  contactEmail: string;
+  contactName: string;
+  /** True when a customer wrote after the last time a member read the conversation. */
+  unread: boolean;
+  lastMessageAt: number;
+  lastDirection: "in" | "out";
+  preview: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ConversationDetail extends Conversation {
+  /**
+   * `inbox+<token>@…`. A reply from a mail program with this address in Bcc goes into the conversation.
+   * Null when no inbox address is configured.
+   */
+  replyAddress: string | null;
+  /** Oldest first. The last 200 messages at most. */
+  messages: TimelineItem[];
 }
 
 interface RecordBase {

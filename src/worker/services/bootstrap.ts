@@ -45,6 +45,7 @@ export const bootstrap = defineService({
       fields: (fields?.rows ?? []).map(fieldFromRow),
       tags: (tags?.rows ?? []) as unknown as Tag[],
       views: (views?.rows ?? []).map(viewFromRow),
+      inbox: { address: ctx.config.inboxAddress, sending: ctx.mail.enabled },
     };
   },
 });

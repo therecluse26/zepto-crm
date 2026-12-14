@@ -13,7 +13,9 @@ import { authoredQuery, timelineFromRow } from "./timeline";
 /**
  * The shared inbox: email that customers send to the inbox address. See docs/plans/email-inbox.md.
  *
- * - Mail from any sender is accepted, up to a daily cap. Mail from a member goes to email logging.
+ * - Mail from any sender is accepted, up to a daily cap.
+ * - Mail from a member with a reply token is a reply in that conversation. Other mail from a member goes
+ *   to email logging.
  * - Automatic mail (out-of-office replies, delivery reports) is dropped without a bounce.
  * - A message finds its conversation by the `+token` of the recipient address, then by `References`.
  *   Otherwise it starts a new conversation.
@@ -109,6 +111,67 @@ interface Thread {
   companyId: string | null;
 }
 
+/** The email of a member, sent from a mail program with the reply address in Bcc. */
+async function memberReply(
+  ctx: Ctx,
+  mail: InboundMail,
+  thread: Thread,
+  member: { id: string; name: string; email: string },
+): Promise<InboxOutcome> {
+  const message = await readMessage(mail);
+  const { parsed, text } = message;
+  const now = ctx.clock.now();
+  const externalId = `inbox:${
+    message.messageId || (await sha256Hex(`${member.email}|${parsed.date ?? ""}|${message.subject}`))
+  }`;
+  if (await ctx.db.first(sql`SELECT 1 AS found FROM activity WHERE externalId = ${externalId}`)) {
+    return { status: "duplicate" };
+  }
+  const activityId = uuidv7(now);
+  // The member's mail program quotes the earlier messages. The preview shows the start of the new text.
+  const preview = text.replace(/\s+/g, " ").slice(0, INBOX_PREVIEW_MAX);
+  try {
+    const results = await ctx.db.batch([
+      activityInsert(ctx, {
+        id: activityId,
+        kind: "email",
+        occurredAt: emailTime(message.sentAt, now),
+        title: message.subject === "" ? "(no subject)" : message.subject,
+        body: text.slice(0, EMAIL_TEXT_MAX) || null,
+        data: {
+          direction: "out",
+          source: "mail_program",
+          from: { name: member.name, email: member.email },
+          to: flatten(parsed.to),
+          cc: flatten(parsed.cc),
+          messageId: message.messageId || null,
+          ...message.bodyData,
+        },
+        actorId: member.id,
+        personId: thread.personId,
+        companyId: thread.companyId,
+        externalId,
+        conversationId: thread.id,
+      }),
+      sql`UPDATE conversations SET lastMessageAt = ${now}, lastDirection = 'out', unread = 0, preview = ${preview},
+            assigneeId = COALESCE(assigneeId, ${member.id}), updatedAt = ${now}
+          WHERE id = ${thread.id}`,
+      authoredQuery(activityId),
+    ]);
+    const row = results[2]?.rows[0];
+    if (row && thread.personId) {
+      const item = timelineFromRow(row);
+      emit(ctx, "activity.created", { activity: { ...item, data: { ...item.data, html: undefined } } });
+    }
+  } catch (err) {
+    if (err instanceof Error && /UNIQUE constraint failed: activity/i.test(err.message)) {
+      return { status: "duplicate" };
+    }
+    throw err;
+  }
+  return { status: "received", conversationId: thread.id, activityId, created: false };
+}
+
 export async function receiveInboxEmail(
   ctx: Ctx,
   mail: InboundMail,
@@ -127,10 +190,21 @@ export async function receiveInboxEmail(
   if (sender.email === inbox) return { status: "ignored", reason: "The message comes from the inbox itself" };
   if (isAutomatic(mail.headers)) return { status: "ignored", reason: "The message is automatic" };
 
-  const member = await ctx.db.first(
-    sql`SELECT 1 AS found FROM users WHERE email = ${sender.email} AND status = 'active'`,
+  const member = await ctx.db.first<{ id: string; name: string }>(
+    sql`SELECT id, name FROM users WHERE email = ${sender.email} AND status = 'active'`,
   );
-  if (member) return { status: "member", outcome: await logInboundEmail(ctx, mail) };
+  if (member) {
+    // A member who answers from a mail program puts `inbox+<token>@…` in Bcc. The email is then a
+    // reply in that conversation. Without a token, the email goes to email logging.
+    const thread = token
+      ? await ctx.db.first<Thread>(
+          sql`SELECT id, personId, (SELECT companyId FROM people WHERE id = c.personId) AS companyId
+              FROM conversations c WHERE replyToken = ${token}`,
+        )
+      : null;
+    if (!thread) return { status: "member", outcome: await logInboundEmail(ctx, mail) };
+    return memberReply(ctx, mail, thread, { id: member.id, name: member.name, email: sender.email });
+  }
   if (!(await claimToday(ctx))) return reject("This inbox accepts no more email today. Try again tomorrow.");
 
   const message = await readMessage(mail);
@@ -185,6 +259,7 @@ export async function receiveInboxEmail(
         body: text.slice(0, EMAIL_TEXT_MAX) || null,
         data: {
           direction: "in",
+          source: "inbox",
           from: sender,
           to: flatten(parsed.to),
           cc: flatten(parsed.cc),

@@ -17,7 +17,13 @@ rmSync(state, { recursive: true, force: true });
 const vars =
   mode === "closed"
     ? ["ENVIRONMENT:production", "DEV_AUTH_BYPASS:false", "ACCESS_TEAM_DOMAIN:", "ACCESS_AUD:"]
-    : ["ENVIRONMENT:development", "DEV_AUTH_BYPASS:true", "DEV_USER_EMAIL:ada@example.com"];
+    : [
+        "ENVIRONMENT:development",
+        "DEV_AUTH_BYPASS:true",
+        "DEV_USER_EMAIL:ada@example.com",
+        // The inbox works without an email provider: a reply then uses a mailto: link.
+        "INBOX_ADDRESS:inbox@example.com",
+      ];
 
 if (mode === "app") {
   execFileSync("npx", ["tsx", "scripts/seed.ts", "--persist-to", state], { stdio: "inherit" });

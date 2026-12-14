@@ -19,6 +19,7 @@ export const zOptText = (max: number) =>
     .transform((v) => (v === "" ? null : v));
 
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
+export const zEmail = z.string().trim().toLowerCase().max(254).regex(EMAIL, "Must be an email address");
 export const zOptEmail = z
   .string()
   .trim()

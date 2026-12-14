@@ -33,6 +33,12 @@ export const EMAIL_MAX_PEOPLE = 5;
 export const INBOX_DAILY_CAP = 500;
 /** The inbox list shows this number of characters of the last message. */
 export const INBOX_PREVIEW_MAX = 200;
+/** A conversation page shows this number of the newest messages. */
+export const CONVERSATION_MESSAGES_MAX = 200;
+/** A reply has this number of characters at most, without the quote of the last message. */
+export const REPLY_TEXT_MAX = 20_000;
+/** A reply goes to the contact and to this number of Cc addresses at most. */
+export const REPLY_CC_MAX = 5;
 
 /**
  * Prefix of the HTTP headers of outbound webhooks, for example `X-CRM-Signature`.

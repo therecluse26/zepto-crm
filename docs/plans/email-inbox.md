@@ -1,6 +1,6 @@
 # Plan: the email inbox
 
-Status: approved by the owner on 2026-12-14. Steps 1 and 2 are done. Step 3 is next.
+Status: approved by the owner on 2026-12-14. Steps 1, 2 and 3 are done. Step 4 is next.
 
 ## Goal
 
@@ -96,6 +96,22 @@ Choices made during step 2 (they become decisions in step 4):
   not try again by itself, so a customer never gets one reply two times.
 - Without a provider, the reply box is a `mailto:` link. It fills in the address, the `Re:` subject and the
   CRM address in Bcc. The current logging path then puts the sent reply on the timeline.
+
+Choices made during step 3 (they become decisions in step 4):
+
+- A new permission `email.send`. An API token never has it, also with full scope: email goes to people
+  outside the team, so only a member in the browser sends it.
+- The inbox list shows unread conversations in bold, in the order of the last message. "Unread first"
+  needs another index, and a short inbox does not need it.
+- The reply has the member's text; the quote of the last customer message is added only to the sent
+  email. The timeline keeps the member's text alone.
+- The CRM makes the ID of the reply in the browser. The same ID a second time sends nothing, and Resend
+  gets it as `Idempotency-Key`.
+- A reply assigns the conversation to the member when no member has it.
+- Mail from a member to `inbox+<token>@…` is a reply in that conversation. The `mailto:` link puts this
+  address in Bcc, so a reply from a mail program also comes into the conversation.
+- If the provider sends the email but the database write fails, the email is sent and not recorded.
+  A second click with the same draft sends nothing at Resend for 24 hours.
 
 ### Step 4: documentation
 
