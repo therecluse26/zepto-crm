@@ -1,6 +1,6 @@
 # Plan: the email inbox
 
-Status: approved by the owner on 2026-12-14. Step 1 is in progress.
+Status: approved by the owner on 2026-12-14. Steps 1 and 2 are done. Step 3 is next.
 
 ## Goal
 
@@ -73,6 +73,19 @@ cost is one extra message in one conversation.
   `Precedence: bulk`, `list` or `auto_reply`), and it never sends an automatic reply.
 - A daily cap of inbound messages, `INBOX_DAILY_CAP`. Above it, the CRM rejects the mail and the sender
   gets a bounce.
+
+Choices made during step 2 (they become decisions in step 4):
+
+- Mail from an active member to the inbox address goes to email logging, not to a conversation. A
+  member who answers from a mail program therefore logs the email on the timeline only.
+- An inbox email has the prefix `inbox:` in `externalId`. The same message can then also arrive at the
+  logging address without being a duplicate.
+- The daily counter is the settings row `inboxDay`. Mail above the cap gets a bounce. Automatic mail is
+  dropped without a bounce, so an out-of-office reply never starts a loop.
+- A message of an unknown sender in a conversation with a person goes on the timeline of that person.
+- A deleted person leaves the conversation and its emails. They lose the link to the person.
+- `lastMessageAt` is the time of arrival, not the `Date` header, so the inbox order cannot be faked.
+- Measured cost: a new conversation writes 9 rows and reads 10. A reply writes 8 rows and reads 12.
 
 ### Step 3: the inbox page and the reply box
 

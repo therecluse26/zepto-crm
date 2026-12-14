@@ -1,4 +1,4 @@
-import { IMPORT_DAILY_WRITE_CAP } from "../shared/config";
+import { IMPORT_DAILY_WRITE_CAP, INBOX_DAILY_CAP } from "../shared/config";
 import { MAIL_PROVIDERS, type MailProvider } from "./platform/ports";
 
 /** Bindings and variables of the Worker. Secrets are optional: the app fails closed without them. */
@@ -16,6 +16,8 @@ export interface AppEnv {
   IMPORT_DAILY_WRITE_CAP?: string;
   /** Optional. The shared address of the inbox, for example `inbox@your-domain.com`. */
   INBOX_ADDRESS?: string;
+  /** Optional. Emails that the inbox accepts in one UTC day. `0` removes the limit. Default: 500. */
+  INBOX_DAILY_CAP?: string;
   /** Optional. `resend`, `brevo` or `cloudflare`. Without it, the CRM sends no email. */
   MAIL_PROVIDER?: string;
   /** Secret. The API key of Resend or Brevo. Cloudflare needs no key. */
@@ -48,6 +50,8 @@ export interface AppConfig {
   importDailyWriteCap: number;
   /** The shared inbox address in lowercase, or null. */
   inboxAddress: string | null;
+  /** Emails that the inbox accepts in one UTC day. 0 means no limit. */
+  inboxDailyCap: number;
   /**
    * The provider that sends email, or null. It is null unless the inbox address is set and the provider has
    * what it needs: an API key for Resend and Brevo, the `SEND_EMAIL` binding for Cloudflare.
@@ -61,9 +65,10 @@ const list = (value: string | undefined) =>
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
-function writeCap(value: string | undefined): number {
+/** A whole number of 0 or more, or the default. */
+function cap(value: string | undefined, fallback: number): number {
   const n = Number((value ?? "").trim());
-  return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : IMPORT_DAILY_WRITE_CAP;
+  return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
 /** A plain address without a `+` part: the CRM adds `+<token>` to it for replies. */
@@ -114,8 +119,9 @@ export function loadConfig(env: Partial<AppEnv>): AppConfig {
         : null,
     adminEmails: list(env.ADMIN_EMAILS),
     devAllowedOrigins: dev ? list(env.DEV_ALLOWED_ORIGINS) : [],
-    importDailyWriteCap: writeCap(env.IMPORT_DAILY_WRITE_CAP),
+    importDailyWriteCap: cap(env.IMPORT_DAILY_WRITE_CAP, IMPORT_DAILY_WRITE_CAP),
     inboxAddress: inbox,
+    inboxDailyCap: cap(env.INBOX_DAILY_CAP, INBOX_DAILY_CAP),
     mailProvider: mailProvider(env, inbox),
   };
 }

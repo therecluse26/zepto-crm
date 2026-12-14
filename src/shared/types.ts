@@ -181,6 +181,8 @@ export interface TimelineItem {
   companyName: string | null;
   dealId: string | null;
   dealName: string | null;
+  /** The inbox conversation of an email, or null. */
+  conversationId: string | null;
   title: string | null;
   body: string | null;
   /** True when `body` is cut. Read the entry by ID for the full text. */

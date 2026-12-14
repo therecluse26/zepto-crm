@@ -7,7 +7,7 @@ import { loadConfig, type AppConfig, type AppEnv } from "../src/worker/env";
 import { runJob } from "../src/worker/jobs/run";
 import { d1Database, disabledFiles } from "../src/worker/platform/cloudflare";
 import { disabledMailSender } from "../src/worker/platform/mail";
-import type { Clock, HttpClient, Job } from "../src/worker/platform/ports";
+import type { Clock, HttpClient, InboundMail, Job } from "../src/worker/platform/ports";
 import { sql } from "../src/worker/platform/sql";
 
 export const TEAM = "https://team.cloudflareaccess.com";
@@ -179,4 +179,26 @@ export async function bulkPeople(
           FROM json_each(${JSON.stringify(rows)}) AS j`,
     );
   }
+}
+
+/** An inbound email from raw text. A test reads `rejected` to see the bounce reason. */
+export function inboundMessage(raw: string, to: string): InboundMail & { rejected: string | null } {
+  const text = raw.trim().replace(/\r?\n/g, "\r\n");
+  const bytes = new TextEncoder().encode(text);
+  const headers = new Headers();
+  for (const line of (text.split("\r\n\r\n")[0] ?? "").split("\r\n")) {
+    const at = line.indexOf(":");
+    if (at > 0 && !/^\s/.test(line)) headers.set(line.slice(0, at), line.slice(at + 1).trim());
+  }
+  return {
+    from: "bounce@mail.example",
+    to,
+    headers,
+    raw: new Blob([bytes]).stream() as ReadableStream<Uint8Array>,
+    rawSize: bytes.length,
+    rejected: null,
+    reject(reason) {
+      this.rejected = reason;
+    },
+  };
 }

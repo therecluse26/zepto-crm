@@ -16,7 +16,7 @@ import { zCursor, zId, zLimit, zOptText, zTime } from "./zod";
 /** A list shows the start of a long text. The full text comes from `activity.get`. */
 const BODY_PREVIEW = 4000;
 
-const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.title,
+const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.conversationId, a.title,
   substr(a.body, 1, ${BODY_PREVIEW}) AS body, length(a.body) > ${BODY_PREVIEW} AS bodyTruncated,
   CASE WHEN a.kind = 'email' AND json_type(a.data, '$.html') IS NOT NULL
     THEN json_set(json_remove(a.data, '$.html'), '$.hasHtml', json('true')) ELSE a.data END AS data,
@@ -24,7 +24,7 @@ const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.p
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
   (SELECT d.name FROM deals d WHERE d.id = a.dealId) AS dealName`;
 
-const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.title,
+const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.conversationId, a.title,
   a.body, 0 AS bodyTruncated, a.data,
   (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = a.personId) AS personName,
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
@@ -52,6 +52,7 @@ export function timelineFromRow(row: Record<string, unknown>): TimelineItem {
     companyName: (row.companyName as string | null) ?? null,
     dealId: (row.dealId as string | null) ?? null,
     dealName: (row.dealName as string | null) ?? null,
+    conversationId: (row.conversationId as string | null) ?? null,
     title: (row.title as string | null) ?? null,
     body: (row.body as string | null) ?? null,
     bodyTruncated: row.bodyTruncated === 1,
@@ -258,7 +259,8 @@ export const deleteActivity = defineService({
 });
 
 /** The index `activity_unmatched` has exactly this condition. */
-const UNMATCHED = sql`a.kind = 'email' AND a.personId IS NULL AND a.companyId IS NULL AND a.dealId IS NULL`;
+const UNMATCHED = sql`a.kind = 'email' AND a.personId IS NULL AND a.companyId IS NULL AND a.dealId IS NULL
+  AND a.conversationId IS NULL`;
 
 export const listUnmatchedEmails = defineService({
   name: "emails.unmatched",

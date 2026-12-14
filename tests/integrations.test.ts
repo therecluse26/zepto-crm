@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { hmacSha256Hex, timingSafeEqual } from "../src/worker/auth/crypto";
 import { systemPrincipal } from "../src/worker/auth/principal";
 import { createApp } from "../src/worker/http/app";
-import type { InboundMail } from "../src/worker/platform/ports";
 import { sql } from "../src/worker/platform/sql";
 import { forwardedHeader, logInboundEmail } from "../src/worker/services/email";
 import { createHook, updateHook } from "../src/worker/services/hooks";
@@ -23,7 +22,17 @@ import {
   updateWebhook,
   verifySignature,
 } from "../src/worker/services/webhooks";
-import { asUser, cost, fakeClock, fakeExecution, fakeHttp, makeUser, testCtx, testDeps } from "./helpers";
+import {
+  asUser,
+  cost,
+  fakeClock,
+  fakeExecution,
+  fakeHttp,
+  inboundMessage,
+  makeUser,
+  testCtx,
+  testDeps,
+} from "./helpers";
 
 beforeEach(() => resetRateLimits());
 
@@ -644,26 +653,7 @@ describe("lead capture over HTTP", () => {
 describe("email logging", () => {
   const CRM = "crm@inbound.example.com";
 
-  function mail(raw: string, to = CRM): InboundMail & { rejected: string | null } {
-    const text = raw.trim().replace(/\r?\n/g, "\r\n");
-    const bytes = new TextEncoder().encode(text);
-    const headers = new Headers();
-    for (const line of (text.split("\r\n\r\n")[0] ?? "").split("\r\n")) {
-      const at = line.indexOf(":");
-      if (at > 0 && !/^\s/.test(line)) headers.set(line.slice(0, at), line.slice(at + 1).trim());
-    }
-    return {
-      from: "bounce@mail.example",
-      to,
-      headers,
-      raw: new Blob([bytes]).stream() as ReadableStream<Uint8Array>,
-      rawSize: bytes.length,
-      rejected: null,
-      reject(reason) {
-        this.rejected = reason;
-      },
-    };
-  }
+  const mail = (raw: string, to = CRM) => inboundMessage(raw, to);
 
   async function setup() {
     const admin = await testCtx("admin");

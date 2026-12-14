@@ -159,6 +159,7 @@ function Composer({ entity, id }: { entity: Entity; id: string }) {
         companyName: null,
         dealId: entity === "deal" ? id : null,
         dealName: null,
+        conversationId: null,
         title: (input.title as string | null | undefined) ?? null,
         body: input.body as string,
         bodyTruncated: false,

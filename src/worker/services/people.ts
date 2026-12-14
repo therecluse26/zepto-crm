@@ -314,13 +314,18 @@ export const updatePerson = defineService({
   },
 });
 
-/** Statements that delete people and all that belongs to them. `ids` is a JSON array of person IDs. */
+/**
+ * Statements that delete people and all that belongs to them. `ids` is a JSON array of person IDs.
+ * An inbox conversation is not part of the person: it stays, with its emails, and loses the link.
+ */
 export function deletePeopleStatements(ids: string): Sql[] {
   const inList = sql`IN (SELECT value FROM json_each(${ids}))`;
   return [
     sql`DELETE FROM person_emails WHERE personId ${inList}`,
     sql`DELETE FROM deal_people WHERE personId ${inList}`,
+    sql`UPDATE activity SET personId = NULL, companyId = NULL WHERE personId ${inList} AND conversationId IS NOT NULL`,
     sql`DELETE FROM activity WHERE personId ${inList}`,
+    sql`UPDATE conversations SET personId = NULL WHERE personId ${inList}`,
     ...detachStatements("person", ids),
     sql`DELETE FROM people WHERE id ${inList}`,
   ];

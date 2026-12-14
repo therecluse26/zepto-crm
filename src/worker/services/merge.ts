@@ -50,6 +50,7 @@ function moveStatements(entity: Entity, keepId: string, removeId: string, remove
   if (entity === "person") {
     out.push(
       sql`UPDATE person_emails SET personId = ${keepId} WHERE personId = ${removeId}`,
+      sql`UPDATE conversations SET personId = ${keepId} WHERE personId = ${removeId}`,
       sql`INSERT OR IGNORE INTO deal_people (dealId, personId)
           SELECT dealId, ${keepId} FROM deal_people WHERE personId = ${removeId}`,
       sql`DELETE FROM deal_people WHERE personId = ${removeId}`,

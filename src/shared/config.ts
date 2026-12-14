@@ -29,6 +29,11 @@ export const EMAIL_HTML_MAX = 60_000;
 /** One email is put on the timeline of this number of people at most. */
 export const EMAIL_MAX_PEOPLE = 5;
 
+/** The inbox accepts this number of emails in one UTC day. `INBOX_DAILY_CAP` changes it. */
+export const INBOX_DAILY_CAP = 500;
+/** The inbox list shows this number of characters of the last message. */
+export const INBOX_PREVIEW_MAX = 200;
+
 /**
  * Prefix of the HTTP headers of outbound webhooks, for example `X-CRM-Signature`.
  * Receivers read these headers. Change the prefix only before the first webhook is in use.
