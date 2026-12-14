@@ -1,0 +1,101 @@
+# Plan: the email inbox
+
+Status: approved by the owner on 2026-12-14. Step 1 is in progress.
+
+## Goal
+
+Customers send email to one shared address, for example `inbox@your-domain.com`. The email arrives in an
+inbox in the CRM. A member reads it and replies from the CRM. The reply goes out through an email
+provider that the admin selects.
+
+## Decisions of the owner
+
+- **One shared inbox** for the team. Each conversation can have one assigned member.
+- **A reply comes from the inbox address.** The display name is the name of the member, for example
+  `Brad (Zepto) <inbox@your-domain.com>`. So the answer of the customer always comes back to the CRM.
+- **Mail from an unknown address** makes a new conversation without a person. The conversation has a
+  "Create person" action. A daily cap stops spam from using up the write budget.
+- **Sending uses a generic port with adapters.** Resend, Brevo and Cloudflare Email Sending are adapters
+  behind one interface. Resend is the first provider that the owner uses.
+
+## Facts that shape the design
+
+These facts come from the documentation of each provider, read on 2026-12-14.
+
+| Fact                                                                                       | Effect on the design                                            |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Cloudflare Email Sending sends to any recipient only on Workers Paid.                      | Cloudflare is one adapter. It is not the default.               |
+| Cloudflare `message.reply()` works only while the `email()` handler runs.                  | It cannot send the reply of a member. The plan does not use it. |
+| Resend free plan: 100 emails a day.                                                        | The free path works for a small team.                           |
+| Brevo free plan: 300 emails a day.                                                         | A second free choice.                                           |
+| Cloudflare does not let a sender set `Message-ID`. Brevo does not accept standard headers. | Threading cannot depend on our own `Message-ID`.                |
+| Cloudflare accepts `In-Reply-To` and `References`. Resend accepts custom headers.          | An adapter says if it can send threading headers.               |
+| Email Routing supports subaddresses (`inbox+detail@…`) after one switch in its settings.   | A reply address with a token finds the conversation.            |
+| Email Routing rejects mail that fails the DMARC policy of the sender.                      | A forged sender is less likely, but still possible.             |
+
+## How a reply finds its conversation
+
+Each conversation has a random `replyToken`. A reply of the CRM sets `Reply-To` to
+`inbox+<replyToken>@your-domain.com`. The inbound path tries these steps in order:
+
+1. The `+token` part of the envelope recipient matches a conversation.
+2. A `Message-ID` in `In-Reply-To` or `References` matches an email of a conversation. The customer's
+   mail program keeps the ID of the first customer email in `References`, and the CRM keeps that ID.
+3. No match: a new conversation.
+
+The token is not a strong secret. A stranger who knows it can add an email to that conversation. The
+cost is one extra message in one conversation.
+
+## Steps
+
+### Step 1: the `MailSender` port and its adapters
+
+- `MailSender` and `OutboundMail` in `src/worker/platform/ports.ts`.
+- `disabledMailSender`: the default. `enabled` is false and `send()` refuses.
+- `resendSender` and `brevoSender` in `src/worker/platform/mail.ts`. They use the `HttpClient` port, so the
+  tests record the calls.
+- `cloudflareSender` in `src/worker/platform/cloudflare.ts`, for an optional `send_email` binding.
+- Each adapter changes the errors of its provider to one `MailSendError` with a kind: `rejected`, `quota`,
+  `temporary` or `config`.
+- Configuration in `AppEnv` and `loadConfig`: `INBOX_ADDRESS`, `MAIL_PROVIDER` and the secret
+  `MAIL_API_KEY`. A missing or unknown value gives `disabledMailSender`.
+- `Deps` and `Ctx` get a `mail` field.
+
+### Step 2: conversations and the inbound path
+
+- A new table `conversations`: subject, status (`open` or `closed`), assigned member, person, contact
+  address and name, `replyToken`, time of the last message, unread flag.
+- A new column `activity.conversationId`, with a partial index. Each message stays an `email` entry, so it
+  also shows on the timeline of the person.
+- In `email()`: mail to the inbox address goes to the new inbox path. Mail to any other address keeps the
+  current logging path (D-108).
+- The inbox path accepts mail from any sender. It does not accept automatic mail (`Auto-Submitted`,
+  `Precedence: bulk`, `list` or `auto_reply`), and it never sends an automatic reply.
+- A daily cap of inbound messages, `INBOX_DAILY_CAP`. Above it, the CRM rejects the mail and the sender
+  gets a bounce.
+
+### Step 3: the inbox page and the reply box
+
+- An "Inbox" page: open and closed conversations, unread first, filter by assigned member.
+- A conversation page: the messages, the person, "Assign", "Close", "Create person".
+- A reply box with plain text. The reply quotes the last message.
+- A reply is sent during the request. A failed send shows an error and a "Try again" button. The CRM does
+  not try again by itself, so a customer never gets one reply two times.
+- Without a provider, the reply box is a `mailto:` link. It fills in the address, the `Re:` subject and the
+  CRM address in Bcc. The current logging path then puts the sent reply on the timeline.
+
+### Step 4: documentation
+
+- New entries in `docs/decisions.md`, from D-134.
+- `docs/free-tier-budget.md`: rows of each inbound message and each reply, and the limits of each
+  provider.
+- `README.md` and **Settings → Email**: how to set up the inbox address, subaddresses and a provider.
+- `docs/architecture.md`: the new port.
+
+## Open questions
+
+- Can a `send_email` binding in `wrangler.jsonc` make the deploy button fail on a free account? Until a
+  test answers this, the binding is not in the default `wrangler.jsonc`. An admin who uses Cloudflare
+  Email Sending adds it.
+- Does Resend accept `In-Reply-To` and `References` in `headers`? Its page does not say. The adapter sends
+  them; a real send must confirm it.

@@ -6,6 +6,7 @@ import type { Deps } from "../src/worker/deps";
 import { loadConfig, type AppConfig, type AppEnv } from "../src/worker/env";
 import { runJob } from "../src/worker/jobs/run";
 import { d1Database, disabledFiles } from "../src/worker/platform/cloudflare";
+import { disabledMailSender } from "../src/worker/platform/mail";
 import type { Clock, HttpClient, Job } from "../src/worker/platform/ports";
 import { sql } from "../src/worker/platform/sql";
 
@@ -59,6 +60,7 @@ export function testDeps(overrides: Partial<Deps> & { env?: Partial<AppEnv> } = 
     clock: fakeClock(),
     files: disabledFiles,
     http: fakeHttp(),
+    mail: disabledMailSender,
     ...overrides,
   };
 }
@@ -116,6 +118,7 @@ export async function testCtx(who: Role | Principal = "admin", deps: Partial<Dep
     files: base.files,
     clock: (deps.clock as TestCtx["clock"] | undefined) ?? fakeClock(),
     http: (deps.http as TestCtx["http"] | undefined) ?? fakeHttp(),
+    mail: base.mail,
     config: base.config,
     principal,
     queued,

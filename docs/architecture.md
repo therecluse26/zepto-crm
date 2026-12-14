@@ -124,8 +124,11 @@ permission to the roles that have it. The first user who signs in becomes an adm
 
 ## Ports
 
-`src/worker/platform/ports.ts` defines small interfaces: `Database`, `Clock`, `Http`, `Files` and
-`JobQueue`. Only `src/worker/platform/cloudflare.ts` and `src/worker/index.ts` use Cloudflare bindings.
+`src/worker/platform/ports.ts` defines small interfaces: `Database`, `Clock`, `Http`, `Files`,
+`JobQueue` and `MailSender`. Only `src/worker/platform/cloudflare.ts` and `src/worker/index.ts` use
+Cloudflare bindings. `src/worker/platform/mail.ts` has the `MailSender` adapters for Resend and Brevo;
+they use the `Http` port. `MAIL_PROVIDER` selects one adapter. Without it, `disabledMailSender` refuses
+each send.
 Tests replace the clock and outbound HTTP with fakes. A move to another host needs new adapters, not new
 services.
 

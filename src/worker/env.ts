@@ -1,4 +1,5 @@
 import { IMPORT_DAILY_WRITE_CAP } from "../shared/config";
+import { MAIL_PROVIDERS, type MailProvider } from "./platform/ports";
 
 /** Bindings and variables of the Worker. Secrets are optional: the app fails closed without them. */
 export interface AppEnv {
@@ -13,6 +14,14 @@ export interface AppEnv {
   ADMIN_EMAILS?: string;
   /** Optional. Rows that imports may write in one UTC day. `0` removes the limit. Default: 80000. */
   IMPORT_DAILY_WRITE_CAP?: string;
+  /** Optional. The shared address of the inbox, for example `inbox@your-domain.com`. */
+  INBOX_ADDRESS?: string;
+  /** Optional. `resend`, `brevo` or `cloudflare`. Without it, the CRM sends no email. */
+  MAIL_PROVIDER?: string;
+  /** Secret. The API key of Resend or Brevo. Cloudflare needs no key. */
+  MAIL_API_KEY?: string;
+  /** Optional `send_email` binding. Only for `MAIL_PROVIDER=cloudflare`, which needs Workers Paid. */
+  SEND_EMAIL?: SendEmail;
   /** Local development only. See docs/decisions.md D-13. */
   DEV_AUTH_BYPASS?: string;
   DEV_USER_EMAIL?: string;
@@ -37,6 +46,13 @@ export interface AppConfig {
   devAllowedOrigins: string[];
   /** Rows that imports may write in one UTC day. 0 means no limit. See docs/decisions.md D-40. */
   importDailyWriteCap: number;
+  /** The shared inbox address in lowercase, or null. */
+  inboxAddress: string | null;
+  /**
+   * The provider that sends email, or null. It is null unless the inbox address is set and the provider has
+   * what it needs: an API key for Resend and Brevo, the `SEND_EMAIL` binding for Cloudflare.
+   */
+  mailProvider: MailProvider | null;
 }
 
 const list = (value: string | undefined) =>
@@ -48,6 +64,22 @@ const list = (value: string | undefined) =>
 function writeCap(value: string | undefined): number {
   const n = Number((value ?? "").trim());
   return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : IMPORT_DAILY_WRITE_CAP;
+}
+
+/** A plain address without a `+` part: the CRM adds `+<token>` to it for replies. */
+const INBOX_ADDRESS = /^[a-z0-9._%-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+
+function inboxAddress(value: string | undefined): string | null {
+  const address = (value ?? "").trim().toLowerCase();
+  return INBOX_ADDRESS.test(address) ? address : null;
+}
+
+function mailProvider(env: Partial<AppEnv>, inbox: string | null): MailProvider | null {
+  const name = (env.MAIL_PROVIDER ?? "").trim().toLowerCase();
+  const provider = MAIL_PROVIDERS.find((p) => p === name);
+  if (!provider || !inbox) return null;
+  if (provider === "cloudflare") return env.SEND_EMAIL ? provider : null;
+  return (env.MAIL_API_KEY ?? "").trim() !== "" ? provider : null;
 }
 
 /**
@@ -72,6 +104,7 @@ export function loadConfig(env: Partial<AppEnv>): AppConfig {
   }
 
   const dev = environment === "development";
+  const inbox = inboxAddress(env.INBOX_ADDRESS);
   return {
     environment,
     access,
@@ -82,5 +115,7 @@ export function loadConfig(env: Partial<AppEnv>): AppConfig {
     adminEmails: list(env.ADMIN_EMAILS),
     devAllowedOrigins: dev ? list(env.DEV_ALLOWED_ORIGINS) : [],
     importDailyWriteCap: writeCap(env.IMPORT_DAILY_WRITE_CAP),
+    inboxAddress: inbox,
+    mailProvider: mailProvider(env, inbox),
   };
 }
