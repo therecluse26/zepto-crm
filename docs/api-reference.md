@@ -989,6 +989,20 @@ JSON body:
 
 ## Inbox
 
+### `PATCH /inbox/addresses`
+
+Sets the addresses that the shared inbox receives and the address that replies come from. An empty list goes back to the INBOX_ADDRESS secret. Each address needs an Email Routing rule to this Worker.
+
+- Permission: `config.write` (admin)
+- Success status: 200
+
+JSON body:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `addresses` | list of string, 254 characters at most, 10 at most | yes |  |
+| `replyFrom` | string, 254 characters at most | no |  |
+
 ### `GET /conversations`
 
 Lists the conversations of the shared inbox with one status, newest message first. `assigneeId` is a user ID or `none`.

@@ -783,14 +783,15 @@ The `send_email` binding is not in `wrangler.jsonc`. An admin who uses Cloudflar
 
 ### D-137 One shared inbox, one assigned member for each conversation
 
-Customers write to one address, `INBOX_ADDRESS`. Each conversation has a status (`open` or `closed`), an
+Customers write to the inbox addresses (D-148). Each conversation has a status (`open` or `closed`), an
 optional assigned member and an optional person.
 **Owner.** A small team shares one address; an inbox for each member needs a
 routing rule for each member.
 
 ### D-138 A reply comes from the inbox address with the name of the member
 
-`From` is `"<member> (<workspace>)" <INBOX_ADDRESS>`. `Reply-To` is `inbox+<replyToken>@<domain>`.
+`From` is `"<member> (<workspace>)" <reply-from address>`. `Reply-To` is
+`<reply-from local part>+<replyToken>@<domain>`. The reply-from address is one of the inbox addresses (D-148).
 The subject starts with `Re:`. Below the text of the member, the email quotes the last message of the
 customer. The timeline keeps only the text of the member.
 **Owner.** The answer of the customer always comes back to the CRM, not to the
@@ -902,7 +903,8 @@ goes only to that address and not to the CRM.
 ### D-145 The mail settings are secrets, not in the repository
 
 `INBOX_ADDRESS`, `MAIL_PROVIDER` and `MAIL_API_KEY` are not in `wrangler.jsonc` and not in
-`.dev.vars.example`. The README tells the admin to add them as secrets.
+`.dev.vars.example`. The README tells the admin to add them as secrets. Since D-148, the inbox addresses
+can also be saved in the app; `INBOX_ADDRESS` then is only the default.
 **Reason 1:** the deploy button asks for each line of `.dev.vars.example` (D-132). A new team does not
 have these values yet.
 **Reason 2:** `wrangler deploy` removes plain variables that were added in the dashboard. Secrets stay.
@@ -935,6 +937,29 @@ through the mail program into a conversation. Their mail shows as a customer mes
 (D-108) does not have this check.
 **Source:** <https://developers.cloudflare.com/email-service/api/route-emails/email-handler/#authentication-results>,
 read on 2026-12-14.
+
+### D-148 An admin sets the inbox addresses and the reply-from address in the app
+
+**Settings → Email** lists the inbox addresses, at most 10. An admin adds and removes them, and marks one
+as the address that replies come from. The list is the settings row `inboxAddresses`:
+`{ "addresses": [...], "replyFrom": "..." }`. The permission is `config.write`, and each change writes an
+audit entry.
+
+- While no list is saved, the secret `INBOX_ADDRESS` is the only address and the reply-from address. An
+  empty list goes back to it. Older setups therefore work without a change.
+- Mail to any inbox address, or to `<address>+<token>@…`, goes to the inbox. Mail to another address goes
+  to email logging.
+- A reply token works at each inbox address. So a change of the reply-from address breaks no thread.
+- Mail from any inbox address is dropped, and no inbox address goes in the Cc of a reply.
+- The email provider no longer needs `INBOX_ADDRESS`. A reply without an inbox address gets
+  `email_not_sent` with the kind `config`.
+
+**Owner.** The owner wanted `support@` and `admin@` in one inbox, with replies from `support@`, and the
+choice in the app rather than in secrets.
+**Cost:** with a saved list, each email, each start of the app and each conversation page read 1 more row,
+and a reply reads 2 more. Saving the list writes 2 rows.
+**Limit:** each address needs its own Email Routing rule, and the CRM cannot check the rules. The email
+provider must accept the reply-from address.
 
 ## Tooling
 

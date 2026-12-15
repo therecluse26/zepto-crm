@@ -67,12 +67,14 @@ describe("inbox helpers", () => {
     expect(newReplyToken()).not.toBe(token);
     expect(replyAddress(INBOX, token)).toBe(`inbox+${token}@acme.example`);
 
-    expect(inboxRecipient(INBOX, "Inbox@Acme.example")).toEqual({ token: null });
-    expect(inboxRecipient(INBOX, `inbox+${token.toUpperCase()}@acme.example`)).toEqual({ token });
-    expect(inboxRecipient(INBOX, "inbox+not-a-token@acme.example")).toEqual({ token: null });
-    expect(inboxRecipient(INBOX, "crm@acme.example")).toBeNull();
-    expect(inboxRecipient(INBOX, "inbox@other.example")).toBeNull();
-    expect(inboxRecipient(null, INBOX)).toBeNull();
+    expect(inboxRecipient([INBOX], "Inbox@Acme.example")).toEqual({ token: null });
+    expect(inboxRecipient([INBOX], `inbox+${token.toUpperCase()}@acme.example`)).toEqual({ token });
+    expect(inboxRecipient([INBOX], "inbox+not-a-token@acme.example")).toEqual({ token: null });
+    expect(inboxRecipient([INBOX], "crm@acme.example")).toBeNull();
+    expect(inboxRecipient([INBOX], "inbox@other.example")).toBeNull();
+    expect(inboxRecipient([], INBOX)).toBeNull();
+    // A reply token works at each inbox address.
+    expect(inboxRecipient([INBOX, "admin@acme.example"], `admin+${token}@acme.example`)).toEqual({ token });
   });
 
   it("finds automatic mail", () => {

@@ -1,4 +1,4 @@
-import { IMPORT_DAILY_WRITE_CAP, INBOX_DAILY_CAP } from "../shared/config";
+import { IMPORT_DAILY_WRITE_CAP, INBOX_ADDRESS_PATTERN, INBOX_DAILY_CAP } from "../shared/config";
 import { MAIL_PROVIDERS, type MailProvider } from "./platform/ports";
 
 /** Bindings and variables of the Worker. Secrets are optional: the app fails closed without them. */
@@ -48,13 +48,16 @@ export interface AppConfig {
   devAllowedOrigins: string[];
   /** Rows that imports may write in one UTC day. 0 means no limit. See docs/decisions.md D-40. */
   importDailyWriteCap: number;
-  /** The shared inbox address in lowercase, or null. */
+  /**
+   * The `INBOX_ADDRESS` secret in lowercase, or null. It applies only when no inbox addresses are saved on
+   * Settings → Email. Use `loadInbox` for the addresses in effect. See D-148.
+   */
   inboxAddress: string | null;
   /** Emails that the inbox accepts in one UTC day. 0 means no limit. */
   inboxDailyCap: number;
   /**
-   * The provider that sends email, or null. It is null unless the inbox address is set and the provider has
-   * what it needs: an API key for Resend and Brevo, the `SEND_EMAIL` binding for Cloudflare.
+   * The provider that sends email, or null. It is null unless the provider has what it needs: an API key
+   * for Resend and Brevo, the `SEND_EMAIL` binding for Cloudflare. A reply also needs an inbox address.
    */
   mailProvider: MailProvider | null;
 }
@@ -71,18 +74,15 @@ function cap(value: string | undefined, fallback: number): number {
   return (value ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
-/** A plain address without a `+` part: the CRM adds `+<token>` to it for replies. */
-const INBOX_ADDRESS = /^[a-z0-9._%-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
-
 function inboxAddress(value: string | undefined): string | null {
   const address = (value ?? "").trim().toLowerCase();
-  return INBOX_ADDRESS.test(address) ? address : null;
+  return INBOX_ADDRESS_PATTERN.test(address) ? address : null;
 }
 
-function mailProvider(env: Partial<AppEnv>, inbox: string | null): MailProvider | null {
+function mailProvider(env: Partial<AppEnv>): MailProvider | null {
   const name = (env.MAIL_PROVIDER ?? "").trim().toLowerCase();
   const provider = MAIL_PROVIDERS.find((p) => p === name);
-  if (!provider || !inbox) return null;
+  if (!provider) return null;
   if (provider === "cloudflare") return env.SEND_EMAIL ? provider : null;
   return (env.MAIL_API_KEY ?? "").trim() !== "" ? provider : null;
 }
@@ -122,6 +122,6 @@ export function loadConfig(env: Partial<AppEnv>): AppConfig {
     importDailyWriteCap: cap(env.IMPORT_DAILY_WRITE_CAP, IMPORT_DAILY_WRITE_CAP),
     inboxAddress: inbox,
     inboxDailyCap: cap(env.INBOX_DAILY_CAP, INBOX_DAILY_CAP),
-    mailProvider: mailProvider(env, inbox),
+    mailProvider: mailProvider(env),
   };
 }

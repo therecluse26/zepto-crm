@@ -9,6 +9,8 @@ import { activityInsert } from "./activity-log";
 import { emailTime, flatten, logInboundEmail, peopleQuery, readMessage, type EmailOutcome } from "./email";
 import { emit } from "./events";
 import { authoredQuery, timelineFromRow } from "./timeline";
+import type { InboxSettings } from "../../shared/types";
+import { loadInbox } from "./inbox-addresses";
 
 /**
  * The shared inbox: email that customers send to the inbox address. See docs/plans/email-inbox.md.
@@ -49,15 +51,15 @@ export function replyAddress(inbox: string, token: string): string {
  * Null when the envelope recipient is not the inbox address. Otherwise the reply token of its `+` part,
  * or null when the part is missing or is not a token.
  */
-export function inboxRecipient(inbox: string | null, to: string): { token: string | null } | null {
-  if (!inbox) return null;
+export function inboxRecipient(inbox: readonly string[], to: string): { token: string | null } | null {
   const address = to.trim().toLowerCase();
   const at = address.lastIndexOf("@");
   if (at < 1) return null;
   const local = address.slice(0, at);
   const plus = local.indexOf("+");
   const base = plus === -1 ? local : local.slice(0, plus);
-  if (`${base}${address.slice(at)}` !== inbox) return null;
+  // A reply token works at each inbox address, so a change of the reply-from address breaks no thread.
+  if (!inbox.includes(`${base}${address.slice(at)}`)) return null;
   const detail = plus === -1 ? "" : local.slice(plus + 1);
   return { token: TOKEN.test(detail) ? detail : null };
 }
@@ -209,19 +211,23 @@ export async function receiveInboxEmail(
   ctx: Ctx,
   mail: InboundMail,
   token: string | null,
+  /** The addresses in effect. The email handler has them already; without them, this reads them. */
+  settings?: InboxSettings,
 ): Promise<InboxOutcome> {
   const reject = (reason: string): InboxOutcome => {
     mail.reject(reason);
     return { status: "rejected", reason };
   };
-  const inbox = ctx.config.inboxAddress;
-  if (!inbox) return reject("This address does not accept email");
+  const inbox = (settings ?? (await loadInbox(ctx))).addresses;
+  if (inbox.length === 0) return reject("This address does not accept email");
 
   // These checks use only the headers. The message is not read yet.
   const senders = flatten(addressParser(mail.headers.get("from") ?? ""));
   const sender = senders[0];
   if (!sender) return reject("The message has no sender");
-  if (sender.email === inbox) return { status: "ignored", reason: "The message comes from the inbox itself" };
+  if (inbox.includes(sender.email)) {
+    return { status: "ignored", reason: "The message comes from the inbox itself" };
+  }
   if (isAutomatic(mail.headers)) return { status: "ignored", reason: "The message is automatic" };
 
   // The `From` header can be forged. Mail counts as the mail of a member only when Email Routing proved

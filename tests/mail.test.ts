@@ -61,8 +61,8 @@ describe("mail configuration", () => {
       "cloudflare",
     );
     expect(config({ ...inbox, MAIL_PROVIDER: "sendgrid", MAIL_API_KEY: KEY }).mailProvider).toBeNull();
-    // A reply needs a From address, so a provider without the inbox address sends nothing.
-    expect(config({ MAIL_PROVIDER: "resend", MAIL_API_KEY: KEY }).mailProvider).toBeNull();
+    // The inbox addresses can be saved on Settings → Email, so the provider does not need the secret.
+    expect(config({ MAIL_PROVIDER: "resend", MAIL_API_KEY: KEY }).mailProvider).toBe("resend");
   });
 
   it("gives the adapter of the selected provider, or the disabled sender", () => {
