@@ -177,6 +177,9 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
         void client.invalidateQueries({ queryKey: inboxKeys.one(conversation.id) });
         return;
       }
+      // The provider certainly did not send. The next try is a new request with a new ID, so a provider
+      // that keeps the key of a failed request does not refuse it.
+      if (error instanceof ApiError && error.code === "email_not_sent") setMessageId(uuidv7());
       toast.error(errorText(error));
     },
   });
@@ -309,6 +312,7 @@ function Conversation({ id }: { id: string }) {
   const context = conversation.personId
     ? { entity: "person" as const, id: conversation.personId }
     : undefined;
+  const assignee = boot.userById(conversation.assigneeId);
   const controls = boot.canWrite ? (
     <>
       <NativeSelect
@@ -319,6 +323,10 @@ function Conversation({ id }: { id: string }) {
         className="w-40 max-md:w-auto max-md:flex-1"
       >
         <option value="">Unassigned</option>
+        {/* A disabled member keeps the conversation until somebody takes it, so the list shows that member. */}
+        {assignee && assignee.status !== "active" && (
+          <option value={assignee.id}>{assignee.name} (disabled)</option>
+        )}
         {boot.activeUsers.map((user) => (
           <option key={user.id} value={user.id}>
             {user.name}

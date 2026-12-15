@@ -1,3 +1,4 @@
+import { MAIL_SEND_TIMEOUT_MS } from "../../shared/config";
 import { threadingHeaders } from "./mail";
 import {
   MailSendError,
@@ -129,6 +130,17 @@ const SEND_EMAIL_KINDS: Record<string, MailErrorKind> = {
  * Cloudflare Email Sending through a `send_email` binding. Sending to any recipient needs Workers Paid.
  * On the free plan the binding throws `E_RECIPIENT_PLAN_RESTRICTED`, which is a `config` error.
  */
+/** The promise, or an error without a code after `ms`. A send without a result has the kind `unknown`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms / 1000} seconds`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 export function cloudflareMailSender(binding: SendEmail): MailSender {
   return {
     provider: "cloudflare",
@@ -137,15 +149,18 @@ export function cloudflareMailSender(binding: SendEmail): MailSender {
     async send(mail) {
       const headers = threadingHeaders(mail);
       try {
-        const result = await binding.send({
-          from: mail.from,
-          to: mail.to,
-          ...(mail.cc.length > 0 ? { cc: mail.cc } : {}),
-          ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
-          subject: mail.subject,
-          text: mail.text,
-          ...(Object.keys(headers).length > 0 ? { headers } : {}),
-        });
+        const result = await withTimeout(
+          binding.send({
+            from: mail.from,
+            to: mail.to,
+            ...(mail.cc.length > 0 ? { cc: mail.cc } : {}),
+            ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
+            subject: mail.subject,
+            text: mail.text,
+            ...(Object.keys(headers).length > 0 ? { headers } : {}),
+          }),
+          MAIL_SEND_TIMEOUT_MS,
+        );
         return { providerId: result.messageId };
       } catch (err) {
         const code = (err as { code?: unknown } | null)?.code;

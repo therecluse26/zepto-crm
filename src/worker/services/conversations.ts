@@ -7,6 +7,7 @@ import {
   REPLY_TEXT_MAX,
 } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
+import { personName } from "../../shared/normalize";
 import type { Conversation, ConversationDetail, EmailAddress, Page, TimelineItem } from "../../shared/types";
 import type { Ctx } from "../context";
 import { decodeCursor, encodeCursor } from "../db/cursor";
@@ -26,17 +27,19 @@ import { zCursor, zEmail, zId, zLimit, zText } from "./zod";
 
 const SELECT = sql`c.id, c.subject, c.status, c.assigneeId, c.personId, c.contactEmail, c.contactName, c.unread,
   c.lastMessageAt, c.lastDirection, c.preview, c.createdAt, c.updatedAt,
-  (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = c.personId) AS personName`;
+  (SELECT json_object('firstName', p.firstName, 'lastName', p.lastName, 'email', p.email)
+    FROM people p WHERE p.id = c.personId) AS person`;
 
 function conversationFromRow(row: Record<string, unknown>): Conversation {
-  const name = (row.personName as string | null)?.trim();
+  const person =
+    typeof row.person === "string" ? (JSON.parse(row.person) as Parameters<typeof personName>[0]) : null;
   return {
     id: row.id as string,
     subject: row.subject as string,
     status: row.status as Conversation["status"],
     assigneeId: (row.assigneeId as string | null) ?? null,
     personId: (row.personId as string | null) ?? null,
-    personName: row.personId ? name || "Unnamed person" : null,
+    personName: person ? personName(person) : null,
     contactEmail: row.contactEmail as string,
     contactName: row.contactName as string,
     unread: row.unread === 1,

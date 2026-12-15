@@ -242,7 +242,7 @@ has a DKIM signature; otherwise it shows as a customer message (D-147).
 
 The inbox accepts email from any sender. It accepts 500 emails in one UTC day; set `INBOX_DAILY_CAP` to
 change this. Above the limit, the sender gets a bounce. The inbox never sends an automatic reply, and it
-drops automatic mail and mail of mailing lists.
+drops automatic mail such as out-of-office replies and delivery reports.
 **Settings → Email** in the app shows the state of the inbox.
 
 ## Lead forms, webhooks, API tokens

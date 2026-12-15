@@ -817,9 +817,12 @@ conversation.
 - `INBOX_DAILY_CAP` (default 500) limits the accepted messages in one UTC day. The counter is the
   settings row `inboxDay`. Above the cap, the CRM rejects the mail and the sender gets a bounce. A copy of
   a message that the CRM has already uses no place below the cap.
-- Automatic mail (`Auto-Submitted`, `Precedence: bulk`, `junk`, `list` or `auto_reply`), mail of a mailing
-  list (`List-Id`) and mail from the inbox address itself are dropped without a bounce. The CRM never sends an automatic reply. So an
-  out-of-office reply cannot start a loop.
+- Automatic mail (`Auto-Submitted`, `Precedence: junk` or `auto_reply`, `X-Autoreply`, delivery reports)
+  and mail from the inbox address itself are dropped without a bounce. The CRM never sends an automatic
+  reply. So an out-of-office reply cannot start a loop.
+- Mail with `List-Id`, `Precedence: list` or `Precedence: bulk` is accepted. **Owner:** a customer can
+  write from a group address (a Google Group) or a helpdesk tool, and these send the same headers. A lost
+  customer is worse than some noise, and the daily cap limits the cost.
 - `lastMessageAt` is the time of arrival, not the `Date` header. A sender cannot move a conversation to the
   top of the inbox with a false date. The messages of a conversation are also in the order of arrival
   (`pk`), so the reply quotes and threads on the newest customer message. The index
@@ -862,10 +865,12 @@ assistant with a token must not send email in the name of the team.
   after the send it gets the first reply. So one ID sends one email, with each provider.
 - After the send, the CRM completes the row and the conversation.
 - A provider error of the kind `rejected`, `quota`, `temporary` or `config` means "not sent". It removes the
-  claim. The page shows the error and keeps the draft, so the member can try again. The CRM does not try
+  claim. The page shows the error and keeps the draft, so the member can try again. The next
+  try has a new ID, because a provider can keep the key of a failed request. The CRM does not try
   again by itself.
-- The kind `unknown` means "possibly sent": a broken connection, an answer "OK" without a message ID, or a
-  Cloudflare error without a code. The claim then stays, also after an error that is not a `MailSendError`.
+- The kind `unknown` means "possibly sent": a broken connection, no answer within 45 seconds
+  (`MAIL_SEND_TIMEOUT_MS`), an answer "OK" without a message ID, or a Cloudflare error without a code. The
+  time limit is shorter than the window of one minute below, so a reply request always ends inside it. The claim then stays, also after an error that is not a `MailSendError`.
 - `email_not_sent` has the status of the kind: `rejected` 422, `quota` 429, `temporary` 502, `config` 503,
   `unknown` 502.
 

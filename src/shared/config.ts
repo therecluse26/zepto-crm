@@ -39,6 +39,11 @@ export const CONVERSATION_MESSAGES_MAX = 200;
 export const REPLY_TEXT_MAX = 20_000;
 /** A reply goes to the contact and to this number of Cc addresses at most. */
 export const REPLY_CC_MAX = 5;
+/**
+ * The longest wait for an email provider. After it, the send has the result `unknown`. It is shorter than
+ * `REPLY_SEND_WINDOW_MS`, so a reply request always ends inside that window.
+ */
+export const MAIL_SEND_TIMEOUT_MS = 45_000;
 /** A reply that is still `sending` after this time had no result: its request has ended. See D-143. */
 export const REPLY_SEND_WINDOW_MS = 60_000;
 

@@ -1,3 +1,4 @@
+import { MAIL_SEND_TIMEOUT_MS } from "../../shared/config";
 import type { EmailAddress } from "../../shared/types";
 import {
   MailSendError,
@@ -54,10 +55,17 @@ function detail(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").slice(0, 300) : "";
 }
 
-/** Sends the request. After a network failure, the provider possibly has the message: the kind is `unknown`. */
+/**
+ * Sends the request, and waits `MAIL_SEND_TIMEOUT_MS` at most. After a network failure or a timeout, the
+ * provider possibly has the message: the kind is `unknown`.
+ */
 async function post(http: HttpClient, provider: string, url: string, init: RequestInit): Promise<Response> {
   try {
-    return await http.fetch(url, { method: "POST", ...init });
+    return await http.fetch(url, {
+      method: "POST",
+      ...init,
+      signal: AbortSignal.timeout(MAIL_SEND_TIMEOUT_MS),
+    });
   } catch {
     throw new MailSendError("unknown", `The connection to ${provider} failed. The email was possibly sent.`);
   }

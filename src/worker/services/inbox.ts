@@ -66,9 +66,8 @@ export function inboxRecipient(inbox: string | null, to: string): { token: strin
 export function isAutomatic(headers: Headers): boolean {
   const submitted = (headers.get("auto-submitted") ?? "").trim().toLowerCase();
   if (submitted !== "" && submitted !== "no") return true;
-  if (/^(bulk|junk|list|auto_reply)$/i.test((headers.get("precedence") ?? "").trim())) return true;
-  // A mailing list names itself in `List-Id` (RFC 2919).
-  if (headers.has("list-id")) return true;
+  // `bulk` and `list` (and `List-Id`) stay: a customer can write from a group address or a helpdesk tool.
+  if (/^(junk|auto_reply)$/i.test((headers.get("precedence") ?? "").trim())) return true;
   if (headers.has("x-autoreply") || headers.has("x-autorespond")) return true;
   const type = headers.get("content-type") ?? "";
   return /multipart\/report/i.test(type) && /report-type\s*=\s*"?delivery-status/i.test(type);

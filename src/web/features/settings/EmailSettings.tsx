@@ -87,7 +87,9 @@ function InboxSection() {
       {address === null && <StepList items={inboxSteps} />}
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">
         <li>The inbox accepts email from any sender, {INBOX_DAILY_CAP} emails in one UTC day by default.</li>
-        <li>The inbox never sends an automatic reply. It drops out-of-office replies and mailing lists.</li>
+        <li>
+          The inbox never sends an automatic reply. It drops out-of-office replies and delivery reports.
+        </li>
         <li>A reply comes from the inbox address, with the name of the member.</li>
       </ul>
     </>

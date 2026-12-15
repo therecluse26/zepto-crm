@@ -80,9 +80,12 @@ describe("inbox helpers", () => {
     expect(isAutomatic(h({}))).toBe(false);
     expect(isAutomatic(h({ "Auto-Submitted": "no" }))).toBe(false);
     expect(isAutomatic(h({ "Auto-Submitted": "auto-replied" }))).toBe(true);
-    expect(isAutomatic(h({ Precedence: "bulk" }))).toBe(true);
-    expect(isAutomatic(h({ Precedence: "list" }))).toBe(true);
-    expect(isAutomatic(h({ "List-Id": "Customers <customers.lists.example>" }))).toBe(true);
+    expect(isAutomatic(h({ Precedence: "auto_reply" }))).toBe(true);
+    expect(isAutomatic(h({ Precedence: "junk" }))).toBe(true);
+    // A customer can write from a group address or a helpdesk tool. These headers do not drop the mail.
+    expect(isAutomatic(h({ Precedence: "bulk" }))).toBe(false);
+    expect(isAutomatic(h({ Precedence: "list" }))).toBe(false);
+    expect(isAutomatic(h({ "List-Id": "Customers <customers.lists.example>" }))).toBe(false);
     expect(isAutomatic(h({ "X-Autoreply": "yes" }))).toBe(true);
     expect(isAutomatic(h({ "Content-Type": 'multipart/report; report-type="delivery-status"' }))).toBe(true);
   });
@@ -330,11 +333,12 @@ Here it is.
     expect(await count("conversations")).toBe(0);
   });
 
-  it("drops mail of a mailing list", async () => {
+  it("accepts mail from a group address, such as a Google Group", async () => {
     const { ctx } = await setup();
-    const message = inboundMessage(customer({ extra: "List-Id: <customers.lists.example>\n" }), INBOX);
-    expect(await receiveInboxEmail(ctx, message, null)).toMatchObject({ status: "ignored" });
-    expect(await count("conversations")).toBe(0);
+    const extra = "List-Id: <support.customer.example>\nPrecedence: list\n";
+    const message = inboundMessage(customer({ extra }), INBOX);
+    expect(await receiveInboxEmail(ctx, message, null)).toMatchObject({ status: "received" });
+    expect(await count("conversations")).toBe(1);
   });
 
   it("a copy of a known message uses no place below the daily cap", async () => {

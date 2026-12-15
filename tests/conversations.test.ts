@@ -545,6 +545,32 @@ describe("conversations: deletes and errors", () => {
     expect((await getConversation(admin, { id })).preview).toBe("");
   });
 
+  it("a deleted customer message after a reply leaves the conversation read", async () => {
+    const { admin, receive } = await setup();
+    const id = await receive(customer("r1@navy.example"));
+    await replyToConversation(admin, { id, text: "Here is the price." });
+    await receive(customer("r2@navy.example", { extra: "In-Reply-To: <r1@navy.example>\n" }));
+    const before = await getConversation(admin, { id });
+    expect(before).toMatchObject({ unread: true, lastDirection: "in" });
+
+    const spam = before.messages.at(-1);
+    if (!spam) throw new Error("no message");
+    await deleteActivity(admin, { id: spam.id });
+    expect(await getConversation(admin, { id })).toMatchObject({
+      unread: false,
+      lastDirection: "out",
+      preview: "Here is the price.",
+    });
+  });
+
+  it("a person without a name shows with the email address", async () => {
+    const { admin, receive } = await setup();
+    const id = await receive(customer("nn1@navy.example", { from: "bob@acme.example" }));
+    const bob = await createPerson(admin, { email: "bob@acme.example" });
+    await updateConversation(admin, { id, personId: bob.id });
+    expect((await getConversation(admin, { id })).personName).toBe("bob@acme.example");
+  });
+
   it("names the field personId when the person does not exist", async () => {
     const { admin, receive } = await setup();
     const id = await receive(customer("p1@navy.example"));

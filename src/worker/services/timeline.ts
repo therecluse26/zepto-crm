@@ -257,16 +257,22 @@ export const updateActivity = defineService({
  * The inbox list shows the last message of a conversation. After a delete, the newest message that is left
  * gives the time, the direction and the preview. Without a message, the preview is empty.
  */
-function conversationAfterDelete(conversationId: string, now: number): Sql[] {
+function conversationAfterDelete(conversationId: string, deletedIn: boolean, now: number): Sql[] {
   const flat = sql`trim(replace(replace(replace(COALESCE(a.body, ''), char(13), ' '), char(10), ' '), char(9), ' '))`;
+  const left = sql`EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`;
   return [
     sql`UPDATE conversations SET (lastMessageAt, lastDirection, preview) = (
           SELECT a.createdAt, COALESCE(json_extract(a.data, '$.direction'), 'in'), substr(${flat}, 1, ${INBOX_PREVIEW_MAX})
           FROM activity a WHERE a.conversationId = ${conversationId} ORDER BY a.pk DESC LIMIT 1),
           updatedAt = ${now}
-        WHERE id = ${conversationId} AND EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`,
-    sql`UPDATE conversations SET preview = '', updatedAt = ${now}
-        WHERE id = ${conversationId} AND NOT EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`,
+        WHERE id = ${conversationId} AND ${left}`,
+    // The deleted customer message was possibly the unread one. When a reply of a member is now the newest
+    // message, nothing waits for the team. A flag that a member set by hand stays after other deletes.
+    ...(deletedIn
+      ? [sql`UPDATE conversations SET unread = 0 WHERE id = ${conversationId} AND lastDirection = 'out'`]
+      : []),
+    sql`UPDATE conversations SET preview = '', unread = 0, updatedAt = ${now}
+        WHERE id = ${conversationId} AND NOT ${left}`,
   ];
 }
 
@@ -285,7 +291,9 @@ export const deleteActivity = defineService({
     await ctx.db.batch([
       sql`DELETE FROM activity WHERE id = ${id} AND kind IN ('note', 'call', 'meeting', 'email')`,
       auditInsert(ctx, "activity_deleted", `Deleted a ${current.kind}`, snapshot(current)),
-      ...(current.conversationId ? conversationAfterDelete(current.conversationId, ctx.clock.now()) : []),
+      ...(current.conversationId
+        ? conversationAfterDelete(current.conversationId, current.data?.direction === "in", ctx.clock.now())
+        : []),
     ]);
     return { deleted: 1 };
   },

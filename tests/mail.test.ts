@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { depsFromEnv } from "../src/worker/deps";
 import { loadConfig } from "../src/worker/env";
 import { cloudflareMailSender } from "../src/worker/platform/cloudflare";
@@ -102,6 +102,27 @@ describe("mail helpers", () => {
     expect(htmlFromText(`<b>"x" & 'y'</b>\nline 2`)).toBe(
       "<div>&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;<br>line 2</div>",
     );
+  });
+});
+
+describe("timeouts", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // A reply request must end inside REPLY_SEND_WINDOW_MS (D-143), so each provider call has a time limit.
+  it("each HTTP request has a time limit", async () => {
+    const http = fakeHttp(json(200, { id: "re-msg-1" }));
+    await resendSender(http, KEY).send(mail);
+    expect(http.calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("a Cloudflare send without an answer ends as an unknown result", async () => {
+    vi.useFakeTimers();
+    const silent = { send: () => new Promise(() => {}) } as unknown as SendEmail;
+    const pending = failure(cloudflareMailSender(silent).send(mail));
+    await vi.advanceTimersByTimeAsync(45_001);
+    expect((await pending).kind).toBe("unknown");
   });
 });
 
