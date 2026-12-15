@@ -79,7 +79,10 @@ export const search = defineService({
                    (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
                    (SELECT d.name FROM deals d WHERE d.id = a.dealId) AS dealName
                  FROM activity_fts JOIN activity a ON a.pk = activity_fts.rowid
-                 WHERE activity_fts MATCH ${query} ORDER BY activity_fts.rowid DESC LIMIT ${limit}`,
+                 WHERE activity_fts MATCH ${query}
+                   -- A hit needs a record to open. An inbox email of an unknown sender has none yet.
+                   AND (a.personId IS NOT NULL OR a.companyId IS NOT NULL OR a.dealId IS NOT NULL)
+                 ORDER BY activity_fts.rowid DESC LIMIT ${limit}`,
       });
     }
     if (statements.length === 0) return { hits: [] };

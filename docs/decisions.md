@@ -812,7 +812,8 @@ conversation.
 ### D-140 The inbox accepts mail from any sender, below a daily cap
 
 - An unknown sender starts a conversation without a person. The page shows **Create person** and
-  **Link to a person**.
+  **Link to a person**. A later message fills an empty person link only when it comes from the contact
+  of the conversation. A colleague of the customer in "Reply all" is not the customer.
 - `INBOX_DAILY_CAP` (default 500) limits the accepted messages in one UTC day. The counter is the
   settings row `inboxDay`. Above the cap, the CRM rejects the mail and the sender gets a bounce. A copy of
   a message that the CRM has already uses no place below the cap.
@@ -820,7 +821,9 @@ conversation.
   list (`List-Id`) and mail from the inbox address itself are dropped without a bounce. The CRM never sends an automatic reply. So an
   out-of-office reply cannot start a loop.
 - `lastMessageAt` is the time of arrival, not the `Date` header. A sender cannot move a conversation to the
-  top of the inbox with a false date.
+  top of the inbox with a false date. The messages of a conversation are also in the order of arrival
+  (`pk`), so the reply quotes and threads on the newest customer message. The index
+  `activity_conversation` is on `conversationId` alone for this order (migration `0004`).
 
 **Owner.** The cap keeps spam from using the daily budget of rows written: 500
 messages write about 4,500 rows.
@@ -836,7 +839,9 @@ shows on the timeline of the person, with a link to the conversation.
 - A deleted person leaves the conversation and its messages. They lose the link to the person.
 - A merge moves the conversations of the removed person to the kept person.
 - A member can delete an inbox email from a timeline. The conversation then shows the newest message that
-  is left in the inbox list.
+  is left in the inbox list. A reply that is being sent cannot be deleted during its first minute.
+- Search shows a timeline hit only with a record to open. An inbox email of an unknown sender has none, so
+  search leaves it out in SQL, and it uses no place of the limit.
 
 **Reason:** one table for the timeline and the audit log (see the architecture). A second message table
 needs its own search, deletion and merge rules.
@@ -868,7 +873,9 @@ assistant with a token must not send email in the name of the team.
 only the claim stops a second send.
 **Risk:** after an unknown result, nobody knows if the email went out. The timeline shows the reply as
 "Not confirmed", and the same draft cannot send again. For one minute, the same ID gets 409 ("being sent");
-after that, it gets `email_not_sent` with the kind `unknown`. The reply box asks the member to look in the
+after that, it gets `email_not_sent` with the kind `unknown`. If a member deletes the claim during the
+send, the CRM writes the row again after the send and still answers with success, so the member does not
+send the reply a second time. The reply box asks the member to look in the
 sent mail of the provider, and offers **Send it as a new reply**. That button uses a new ID, so it can send
 a second copy; the member decides.
 **Cost:** a reply that the provider refuses writes 6 rows: the claim and its removal.

@@ -13,6 +13,7 @@ import {
 } from "../src/worker/services/conversations";
 import { receiveInboxEmail } from "../src/worker/services/inbox";
 import { deleteActivity } from "../src/worker/services/timeline";
+import { replyAddress } from "../src/worker/services/inbox";
 import { createPerson } from "../src/worker/services/people";
 import { uuidv7 } from "../src/shared/id";
 import {
@@ -321,6 +322,81 @@ describe("conversations: reply", () => {
     const again = await replyToConversation(admin, { id, messageId: uuidv7(), text: "Hello" });
     expect(again.data).toMatchObject({ direction: "out", providerId: "<ok-2@brevo.example>" });
     expect(calls).toBe(2);
+  });
+
+  it("orders the messages by arrival, so a wrong Date header does not change the quote", async () => {
+    const mail = fakeMail();
+    const { admin, receive } = await setup(mail);
+    const id = await receive(customer("o1@navy.example"));
+    // The clock of the customer is two years behind.
+    await receive(
+      customer("o2@navy.example", {
+        extra: "Date: Mon, 01 Jan 2024 09:00:00 +0000\nIn-Reply-To: <o1@navy.example>\n",
+      }).replace("Can you send the price\nfor 20 seats?", "And the price for 30 seats?"),
+    );
+    const detail = await getConversation(admin, { id });
+    expect(detail.messages.map((m) => m.body)).toEqual([
+      "Can you send the price\nfor 20 seats?",
+      "And the price for 30 seats?",
+    ]);
+    expect(detail.preview).toBe("And the price for 30 seats?");
+
+    await replyToConversation(admin, { id, text: "It is $500." });
+    expect(mail.sent[0]).toMatchObject({ inReplyTo: "<o2@navy.example>" });
+    expect(mail.sent[0]?.text).toContain("> And the price for 30 seats?");
+  });
+
+  it("quotes the full text of a long customer message", async () => {
+    const mail = fakeMail();
+    const { admin, receive } = await setup(mail);
+    const long = Array.from({ length: 600 }, (_, n) => `line ${n} of the question`).join("\n");
+    const id = await receive(
+      customer("l1@navy.example").replace("Can you send the price\nfor 20 seats?", long),
+    );
+    await replyToConversation(admin, { id, text: "Answer" });
+    expect(mail.sent[0]?.text).toContain("> line 599 of the question");
+  });
+
+  it("sends each Cc address one time, and not the addresses that the email has already", async () => {
+    const mail = fakeMail();
+    const { admin, receive } = await setup(mail);
+    const id = await receive(customer("cc1@navy.example"));
+    const token =
+      (await env.DB.prepare("SELECT replyToken FROM conversations").first<{ replyToken: string }>())
+        ?.replyToken ?? "";
+    await replyToConversation(admin, {
+      id,
+      text: "Hello",
+      cc: ["bob@acme.example", "BOB@acme.example", replyAddress(INBOX, token), INBOX],
+    });
+    expect(mail.sent[0]?.cc).toEqual([{ name: "", email: "bob@acme.example" }]);
+  });
+
+  it("a claim cannot be deleted during the send, and a deleted claim is written again after it", async () => {
+    let release = () => {};
+    const slow: MailSender = {
+      provider: "brevo",
+      enabled: true,
+      threading: false,
+      send: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ providerId: "<late-1@brevo.example>" });
+        }),
+    };
+    const { admin, clock, receive } = await setup(slow);
+    const id = await receive(customer("dd1@navy.example"));
+    const messageId = uuidv7();
+    const pending = replyToConversation(admin, { id, messageId, text: "Late" });
+    await expect.poll(async () => (await getConversation(admin, { id })).messages.length).toBe(2);
+
+    await expect(deleteActivity(admin, { id: messageId })).rejects.toMatchObject({ code: "conflict" });
+    clock.advance(61_000);
+    await deleteActivity(admin, { id: messageId });
+    release();
+
+    expect(await pending).toMatchObject({ id: messageId, data: { providerId: "<late-1@brevo.example>" } });
+    const kept = (await getConversation(admin, { id })).messages.find((m) => m.id === messageId);
+    expect(kept?.data).not.toHaveProperty("sending");
   });
 
   it("keeps nothing when the provider refuses, and gives the kind of the error", async () => {

@@ -39,6 +39,8 @@ export const CONVERSATION_MESSAGES_MAX = 200;
 export const REPLY_TEXT_MAX = 20_000;
 /** A reply goes to the contact and to this number of Cc addresses at most. */
 export const REPLY_CC_MAX = 5;
+/** A reply that is still `sending` after this time had no result: its request has ended. See D-143. */
+export const REPLY_SEND_WINDOW_MS = 60_000;
 
 /**
  * Prefix of the HTTP headers of outbound webhooks, for example `X-CRM-Signature`.

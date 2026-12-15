@@ -3,6 +3,7 @@ import {
   CONVERSATION_MESSAGES_MAX,
   INBOX_PREVIEW_MAX,
   REPLY_CC_MAX,
+  REPLY_SEND_WINDOW_MS,
   REPLY_TEXT_MAX,
 } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
@@ -12,7 +13,7 @@ import { decodeCursor, encodeCursor } from "../db/cursor";
 import { AppError, forbidden, notFound } from "../errors";
 import { MailSendError, type MailErrorKind } from "../platform/ports";
 import { join, sql, type Sql } from "../platform/sql";
-import { activityInsert } from "./activity-log";
+import { activityInsert, type ActivityEntry } from "./activity-log";
 import { loadWorkspace } from "./bootstrap";
 import { emit } from "./events";
 import { replyAddress } from "./inbox";
@@ -165,9 +166,6 @@ const STATUS: Record<MailErrorKind, number> = {
   unknown: 502,
 };
 
-/** A claim that is older than this, and still `sending`, had no result. The request has ended. */
-const SEND_WINDOW_MS = 60_000;
-
 const NOT_CONFIRMED =
   "The CRM does not know if this reply was sent. Look in the sent mail of the email provider before you send it again.";
 
@@ -192,7 +190,7 @@ function messageIdOf(providerId: string): string | null {
 function sameReply(item: TimelineItem, conversationId: string, now: number): TimelineItem {
   if (item.conversationId !== conversationId) throw invalidField("messageId", "This ID is in use");
   if (item.data?.sending === true) {
-    if (now - item.createdAt < SEND_WINDOW_MS)
+    if (now - item.createdAt < REPLY_SEND_WINDOW_MS)
       throw new AppError("conflict", 409, "This reply is being sent");
     throw new AppError("email_not_sent", STATUS.unknown, NOT_CONFIRMED, { kind: "unknown" });
   }
@@ -260,7 +258,12 @@ export const replyToConversation = defineService({
 
     // Newest first. The threading headers name the messages that have a `Message-ID`.
     const recent = (messages?.rows ?? []).map(timelineFromRow);
-    const lastIn = recent.find((m) => m.data?.direction === "in");
+    let lastIn = recent.find((m) => m.data?.direction === "in");
+    // The list cuts a long text. The quote needs all of it.
+    if (lastIn?.bodyTruncated) {
+      const full = await ctx.db.first(authoredQuery(lastIn.id));
+      if (full) lastIn = timelineFromRow(full);
+    }
     const ids = recent
       .map((m) => m.data?.messageId)
       .filter((id): id is string => typeof id === "string" && id !== "")
@@ -268,27 +271,33 @@ export const replyToConversation = defineService({
     const workspace = await loadWorkspace(ctx.db);
     const from: EmailAddress = { name: `${user.name} (${workspace.name})`, email: inbox };
     const to: EmailAddress[] = [{ name: row.contactName, email: row.contactEmail }];
-    const cc = input.cc
-      .filter((address) => address !== row.contactEmail && address !== inbox)
+    // Each address one time, and not an address that the email has already.
+    const own = new Set(
+      [row.contactEmail, inbox, replyAddress(inbox, row.replyToken)].map((a) => a.toLowerCase()),
+    );
+    const cc = [...new Set(input.cc.map((address) => address.toLowerCase()))]
+      .filter((address) => !own.has(address))
       .map((email) => ({ name: "", email }));
     const subject = /^re:/i.test(row.subject) ? row.subject : `Re: ${row.subject}`;
     const lastInId = typeof lastIn?.data?.messageId === "string" ? lastIn.data.messageId : "";
 
     // The row of the reply comes first, as a claim. A second request with the same ID finds it and sends
     // nothing, also when it comes at the same moment and also with a provider that has no idempotency key.
-    const claimed = await claimReply(ctx, activityId, input.id, {
+    const data = { direction: "out", from, to, cc, provider: ctx.mail.provider };
+    const claim: ActivityEntry = {
       id: activityId,
       kind: "email",
       occurredAt: ctx.clock.now(),
       title: subject,
       body: input.text,
-      data: { direction: "out", from, to, cc, provider: ctx.mail.provider, sending: true },
+      data: { ...data, sending: true },
       actorId: user.id,
       personId: row.personId,
       companyId: row.companyId,
       externalId: null,
       conversationId: input.id,
-    });
+    };
+    const claimed = await claimReply(ctx, activityId, input.id, claim);
     if (claimed) return claimed;
 
     let providerId: string;
@@ -320,9 +329,10 @@ export const replyToConversation = defineService({
 
     const now = ctx.clock.now();
     const sentId = messageIdOf(providerId);
+    const externalId = `inbox:${sentId ?? providerId}`;
     const results = await ctx.db.batch([
       sql`UPDATE activity SET data = json_set(json_remove(data, '$.sending'), '$.messageId', ${sentId},
-            '$.providerId', ${providerId}), externalId = ${`inbox:${sentId ?? providerId}`}
+            '$.providerId', ${providerId}), externalId = ${externalId}
           WHERE id = ${activityId} AND kind = 'email'`,
       // A reply marks the conversation as read and gives it to the member, if no member has it.
       sql`UPDATE conversations SET lastMessageAt = ${now}, lastDirection = 'out', unread = 0,
@@ -331,7 +341,16 @@ export const replyToConversation = defineService({
           WHERE id = ${input.id}`,
       authoredQuery(activityId),
     ]);
-    const item = results[2]?.rows[0];
+    let item = results[2]?.rows[0];
+    // A member deleted the claim during the send. The email went out, so the CRM writes its row again.
+    // An error here would make the member send the same reply a second time.
+    if (!item && results[0]?.changes === 0) {
+      const [, again] = await ctx.db.batch([
+        activityInsert(ctx, { ...claim, data: { ...data, messageId: sentId, providerId }, externalId }),
+        authoredQuery(activityId),
+      ]);
+      item = again?.rows[0];
+    }
     if (!item) throw notFound("The reply");
     const reply = timelineFromRow(item);
     if (reply.personId) emit(ctx, "activity.created", { activity: reply });

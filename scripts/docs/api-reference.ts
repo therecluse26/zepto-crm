@@ -76,9 +76,13 @@ function fieldRows(schema: JsonSchema, skip: ReadonlySet<string>): string[] {
     });
 }
 
-const person = (role: "admin" | "member", scope: "full" | "read"): Principal => ({
+const person = (
+  role: "admin" | "member",
+  scope: "full" | "read",
+  via: "access" | "token" = "token",
+): Principal => ({
   kind: "user",
-  via: "token",
+  via,
   scope,
   user: {
     id: "u",
@@ -93,9 +97,12 @@ const person = (role: "admin" | "member", scope: "full" | "read"): Principal => 
 
 function callers(route: RouteDef): string {
   const permission = route.service.permission;
-  const member = can(person("member", "full"), permission);
+  // The browser first: some permissions (`email.send`) are for a member in the browser only.
+  const member = can(person("member", "full", "access"), permission);
   const read = can(person("admin", "read"), permission);
+  const token = can(person("admin", "full"), permission);
   const who = member ? "admin, member" : "admin";
+  if (!token) return `${who}; not with an API token`;
   return read ? `${who}; also a \`read\` token` : who;
 }
 

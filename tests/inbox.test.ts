@@ -14,7 +14,8 @@ import {
 } from "../src/worker/services/inbox";
 import { mergeRecords } from "../src/worker/services/merge";
 import { createPerson, deletePerson } from "../src/worker/services/people";
-import { listTimeline, listUnmatchedEmails } from "../src/worker/services/timeline";
+import { search } from "../src/worker/services/search";
+import { createActivity, listTimeline, listUnmatchedEmails } from "../src/worker/services/timeline";
 import { cost, DMARC_PASS, fakeClock, inboundMessage, testCtx, testEnv } from "./helpers";
 
 const INBOX = "inbox@acme.example";
@@ -376,6 +377,41 @@ Here it is.
     const message = inboundMessage(customer(), INBOX);
     expect(await receiveInboxEmail(ctx, message, null)).toMatchObject({ status: "rejected" });
     expect(admin).toBeTruthy();
+  });
+});
+
+describe("inbox: links and search", () => {
+  it("a colleague of the customer does not become the person of the conversation", async () => {
+    const { ctx, admin } = await setup();
+    await createPerson(admin, { firstName: "Bob", lastName: "Colleague", email: "bob@navy.example" });
+    await receiveInboxEmail(ctx, inboundMessage(customer(), INBOX), null);
+    const token = (await conversations())[0]?.replyToken ?? "";
+    const colleague = customer({ from: "Bob Colleague <bob@navy.example>", id: "c-2@navy.example" });
+    expect(
+      await receiveInboxEmail(ctx, inboundMessage(colleague, replyAddress(INBOX, token)), token),
+    ).toMatchObject({ status: "received", created: false });
+    expect((await conversations())[0]).toMatchObject({ personId: null, contactEmail: "grace@navy.example" });
+  });
+
+  it("search skips inbox emails without a record, so they use no place of the limit", async () => {
+    const { ctx, admin } = await setup();
+    const ivy = await createPerson(admin, { firstName: "Ivy", lastName: "Note" });
+    await createActivity(admin, {
+      kind: "note",
+      entity: "person",
+      recordId: ivy.id,
+      body: "Invoice for March",
+    });
+    for (const n of [1, 2, 3]) {
+      const mail = customer({
+        from: `u${n}@unknown.example`,
+        id: `s${n}@unknown.example`,
+        body: "Invoice please",
+      });
+      await receiveInboxEmail(ctx, inboundMessage(mail, INBOX), null);
+    }
+    const { hits } = await search(admin, { q: "invoice", types: "note", limit: 2 });
+    expect(hits.map((hit) => hit.id)).toEqual([ivy.id]);
   });
 });
 

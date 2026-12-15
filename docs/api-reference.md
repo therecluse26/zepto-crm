@@ -1032,7 +1032,7 @@ JSON body:
 
 Sends a reply to the contact of a conversation through the email provider, and adds it to the conversation. Only a signed-in member can send; an API token cannot. The same `id` a second time sends nothing.
 
-- Permission: `email.send` (admin)
+- Permission: `email.send` (admin, member; not with an API token)
 - Success status: 201
 
 JSON body:

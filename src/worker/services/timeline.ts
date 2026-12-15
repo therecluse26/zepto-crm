@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { ENTITIES, INBOX_PREVIEW_MAX, type Entity } from "../../shared/config";
+import { ENTITIES, INBOX_PREVIEW_MAX, REPLY_SEND_WINDOW_MS, type Entity } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
 import type { Page, TimelineItem } from "../../shared/types";
 import type { Ctx } from "../context";
 import { decodeCursor, encodeCursor } from "../db/cursor";
-import { notFound } from "../errors";
+import { AppError, notFound } from "../errors";
 import { ident, sql, type Sql } from "../platform/sql";
 import { activityInsert, auditInsert } from "./activity-log";
 import { ENTITY_LINK, invalidField, updateStatement } from "./records/common";
@@ -36,12 +36,12 @@ export function authoredQuery(id: string): Sql {
 }
 
 /**
- * The newest messages of an inbox conversation, newest first, without the HTML. The index
- * `activity_conversation` serves it.
+ * The newest messages of an inbox conversation, in the order of arrival, newest first, without the HTML.
+ * The index `activity_conversation` serves it.
  */
 export function conversationMessagesQuery(conversationId: string, limit: number): Sql {
   return sql`SELECT ${SELECT} FROM activity a WHERE a.conversationId = ${conversationId}
-    ORDER BY a.occurredAt DESC, a.pk DESC LIMIT ${limit}`;
+    ORDER BY a.pk DESC LIMIT ${limit}`;
 }
 
 /** The partial index on `activity.id` covers only these kinds. A lookup by ID must name them. */
@@ -262,7 +262,7 @@ function conversationAfterDelete(conversationId: string, now: number): Sql[] {
   return [
     sql`UPDATE conversations SET (lastMessageAt, lastDirection, preview) = (
           SELECT a.createdAt, COALESCE(json_extract(a.data, '$.direction'), 'in'), substr(${flat}, 1, ${INBOX_PREVIEW_MAX})
-          FROM activity a WHERE a.conversationId = ${conversationId} ORDER BY a.occurredAt DESC LIMIT 1),
+          FROM activity a WHERE a.conversationId = ${conversationId} ORDER BY a.pk DESC LIMIT 1),
           updatedAt = ${now}
         WHERE id = ${conversationId} AND EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`,
     sql`UPDATE conversations SET preview = '', updatedAt = ${now}
@@ -278,6 +278,10 @@ export const deleteActivity = defineService({
   run: async (ctx, { id }) => {
     const current = await findAuthored(ctx, id);
     if (!current) throw notFound("The timeline entry");
+    // A reply of the inbox that is being sent. Its request needs the row to finish (D-143).
+    if (current.data?.sending === true && ctx.clock.now() - current.createdAt < REPLY_SEND_WINDOW_MS) {
+      throw new AppError("conflict", 409, "This reply is being sent. Try again in a minute.");
+    }
     await ctx.db.batch([
       sql`DELETE FROM activity WHERE id = ${id} AND kind IN ('note', 'call', 'meeting', 'email')`,
       auditInsert(ctx, "activity_deleted", `Deleted a ${current.kind}`, snapshot(current)),

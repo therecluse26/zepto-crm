@@ -287,8 +287,10 @@ export const activity = sqliteTable(
       .where(
         sql`kind = 'email' AND personId IS NULL AND companyId IS NULL AND dealId IS NULL AND conversationId IS NULL`,
       ),
+    // Only the conversation: SQLite keeps the rows of one value in `pk` order, the order of arrival. The
+    // `Date` header of a customer can be wrong, so `occurredAt` does not order a conversation.
     index("activity_conversation")
-      .on(t.conversationId, t.occurredAt)
+      .on(t.conversationId)
       .where(sql`conversationId IS NOT NULL`),
   ],
 );

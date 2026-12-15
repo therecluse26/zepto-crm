@@ -291,7 +291,10 @@ export async function receiveInboxEmail(
 
   const conversationWrite = thread
     ? sql`UPDATE conversations SET status = 'open', unread = 1, lastMessageAt = ${now}, lastDirection = 'in',
-            preview = ${preview}, personId = COALESCE(personId, ${person?.id ?? null}), updatedAt = ${now}
+            preview = ${preview}, updatedAt = ${now},
+            -- Only the contact fills an empty person link. A colleague in Cc is not the customer.
+            personId = CASE WHEN contactEmail = ${sender.email} THEN COALESCE(personId, ${person?.id ?? null})
+              ELSE personId END
           WHERE id = ${thread.id}`
     : sql`INSERT INTO conversations (id, subject, status, personId, contactEmail, contactName, replyToken, unread,
             lastMessageAt, lastDirection, preview, createdAt, updatedAt)
