@@ -816,7 +816,10 @@ conversation.
   of the conversation. A colleague of the customer in "Reply all" is not the customer.
 - `INBOX_DAILY_CAP` (default 500) limits the accepted messages in one UTC day. The counter is the
   settings row `inboxDay`. Above the cap, the CRM rejects the mail and the sender gets a bounce. A copy of
-  a message that the CRM has already uses no place below the cap.
+  a message that the CRM has already uses no place below the cap, when the message has a `Message-ID`.
+  Without one, the CRM finds the copy only after the message is read, so the copy uses one place. Almost
+  all mail has a `Message-ID`. An ID built from the raw headers before the read could differ from the ID
+  after it, and real copies would then go through.
 - Automatic mail (`Auto-Submitted`, `Precedence: junk` or `auto_reply`, `X-Autoreply`, delivery reports)
   and mail from the inbox address itself are dropped without a bounce. The CRM never sends an automatic
   reply. So an out-of-office reply cannot start a loop.

@@ -313,7 +313,7 @@ an index.
 | Delete an inbox email from a timeline                 | 7         | 5            |
 
 - The daily counter writes 1 row for each customer email. It is included above. A copy of a known message
-  uses no place below the cap.
+  with a `Message-ID` uses no place below the cap. A copy without one uses one place and writes 1 row.
 - A reply writes its row before it sends (D-143). A refused reply therefore writes the row and removes it.
 - The cap `INBOX_DAILY_CAP` (default 500) limits customer email to about 4,500 rows written in one day:
   4.5% of the daily limit.
