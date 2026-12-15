@@ -293,13 +293,14 @@ tables has no effect on these numbers: each lookup uses an index.
 
 ### Email inbox
 
-Measured on 2026-12-14 on local D1 with a temporary test. Each lookup uses an index.
+Measured on 2026-12-14 on local D1 with a temporary test, after the fixes of the review. Each lookup uses
+an index.
 
 | Action                                                | Rows read | Rows written |
 | ----------------------------------------------------- | --------- | ------------ |
 | Customer email: new conversation                      | 10        | 9            |
 | Customer email: answer in a conversation              | 12        | 8            |
-| Customer email: the same message a second time        | 10        | 1            |
+| Customer email: the same message a second time        | 1         | 0            |
 | Automatic mail, or mail from the inbox address itself | 0         | 0            |
 | Inbox page: 30 conversations                          | 30        | 0            |
 | Conversation page: one message                        | 2         | 0            |
@@ -307,11 +308,13 @@ Measured on 2026-12-14 on local D1 with a temporary test. Each lookup uses an in
 | Close                                                 | 3         | 2            |
 | Link a person (one message)                           | 7         | 4            |
 | Reply from the CRM                                    | 7         | 8            |
-| The same reply a second time (same ID)                | 8         | 0            |
-| Reply refused by the provider                         | 6         | 0            |
+| The same reply a second time (same ID)                | 4         | 0            |
+| Reply refused by the provider                         | 8         | 6            |
+| Delete an inbox email from a timeline                 | 7         | 5            |
 
-- The daily counter writes 1 row for each customer email, also for a duplicate. It is included above.
-  A duplicate therefore also uses one place below the cap.
+- The daily counter writes 1 row for each customer email. It is included above. A copy of a known message
+  uses no place below the cap.
+- A reply writes its row before it sends (D-142). A refused reply therefore writes the row and removes it.
 - The cap `INBOX_DAILY_CAP` (default 500) limits customer email to about 4,500 rows written in one day:
   4.5% of the daily limit.
 - A reply also uses the quota of the email provider. See "Email (outbound, optional)".

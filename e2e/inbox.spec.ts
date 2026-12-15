@@ -4,7 +4,7 @@ import { APP_URL } from "../playwright.config";
 import { appReady, INBOX_ADDRESS, sendEmail } from "./support";
 
 // The shared inbox without an email provider: mail from a customer, the conversation page, the mailto:
-// reply and the copy of that reply that comes back through the Bcc address.
+// reply and the copy of that reply that comes back through the Cc address.
 test.describe.configure({ mode: "serial" });
 
 const stamp = Date.now().toString(36);
@@ -71,7 +71,7 @@ test("the conversation page shows the email, makes a person and offers a mailto:
   const href = (await mailto.getAttribute("href")) ?? "";
   expect(href).toContain(`mailto:${encodeURIComponent(customer.email)}?`);
   expect(href).toContain(`subject=${encodeURIComponent(`Re: ${subject}`)}`);
-  expect(decodeURIComponent(href)).toMatch(/bcc=inbox\+[a-z2-7]{20}@example\.com$/);
+  expect(decodeURIComponent(href)).toMatch(/cc=inbox\+[a-z2-7]{20}@example\.com$/);
 
   await page.getByRole("button", { name: "Create person" }).click();
   await expect(page.getByRole("link", { name: customer.name })).toBeVisible();
@@ -88,11 +88,14 @@ test("a reply from the mail program comes back into the conversation", async ({ 
   await row(page).getByRole("link").click();
   const href =
     (await page.getByRole("link", { name: "Reply in your mail program" }).getAttribute("href")) ?? "";
-  const bcc = decodeURIComponent(/bcc=([^&]+)/.exec(href)?.[1] ?? "");
+  const cc = decodeURIComponent(/cc=([^&]+)/.exec(href)?.[1] ?? "");
 
+  // Email Routing puts this header first. Local `wrangler dev` does not, so the test writes it.
   const reply = [
+    "Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     "From: Ada Okafor <ada@example.com>",
     `To: ${customer.name} <${customer.email}>`,
+    `Cc: ${cc}`,
     `Subject: Re: ${subject}`,
     `Message-ID: <r-${stamp}@example.com>`,
     `In-Reply-To: <q-${stamp}@customer.example>`,
@@ -101,7 +104,7 @@ test("a reply from the mail program comes back into the conversation", async ({ 
     "It is $400 for 20 seats.",
     "",
   ].join("\r\n");
-  await sendEmail(request, APP_URL, reply, { from: "ada@example.com", to: bcc });
+  await sendEmail(request, APP_URL, reply, { from: "ada@example.com", to: cc });
 
   await page.reload();
   const messages = page.getByRole("list", { name: "Messages" });

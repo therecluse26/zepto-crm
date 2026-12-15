@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ENTITIES, type Entity } from "../../shared/config";
+import { ENTITIES, INBOX_PREVIEW_MAX, type Entity } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
 import type { Page, TimelineItem } from "../../shared/types";
 import type { Ctx } from "../context";
@@ -149,17 +149,19 @@ export async function resolveLinks(
   ctx: Ctx,
   entity: Entity,
   recordId: string,
+  /** The name of the input field, for the validation error. */
+  field = "recordId",
 ): Promise<{ personId: string | null; companyId: string | null; dealId: string | null }> {
   if (entity === "company") {
     const row = await ctx.db.first(sql`SELECT id FROM companies WHERE id = ${recordId}`);
-    if (!row) throw invalidField("recordId", "This company does not exist");
+    if (!row) throw invalidField(field, "This company does not exist");
     return { personId: null, companyId: recordId, dealId: null };
   }
   const table = entity === "person" ? sql`people` : sql`deals`;
   const row = await ctx.db.first<{ companyId: string | null }>(
     sql`SELECT companyId FROM ${table} WHERE id = ${recordId}`,
   );
-  if (!row) throw invalidField("recordId", `This ${entity} does not exist`);
+  if (!row) throw invalidField(field, `This ${entity} does not exist`);
   return entity === "person"
     ? { personId: recordId, companyId: row.companyId, dealId: null }
     : { personId: null, companyId: row.companyId, dealId: recordId };
@@ -251,6 +253,23 @@ export const updateActivity = defineService({
   },
 });
 
+/**
+ * The inbox list shows the last message of a conversation. After a delete, the newest message that is left
+ * gives the time, the direction and the preview. Without a message, the preview is empty.
+ */
+function conversationAfterDelete(conversationId: string, now: number): Sql[] {
+  const flat = sql`trim(replace(replace(replace(COALESCE(a.body, ''), char(13), ' '), char(10), ' '), char(9), ' '))`;
+  return [
+    sql`UPDATE conversations SET (lastMessageAt, lastDirection, preview) = (
+          SELECT a.createdAt, COALESCE(json_extract(a.data, '$.direction'), 'in'), substr(${flat}, 1, ${INBOX_PREVIEW_MAX})
+          FROM activity a WHERE a.conversationId = ${conversationId} ORDER BY a.occurredAt DESC LIMIT 1),
+          updatedAt = ${now}
+        WHERE id = ${conversationId} AND EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`,
+    sql`UPDATE conversations SET preview = '', updatedAt = ${now}
+        WHERE id = ${conversationId} AND NOT EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`,
+  ];
+}
+
 export const deleteActivity = defineService({
   name: "activity.delete",
   summary: "Deletes a note, a call, a meeting or an email from the timeline.",
@@ -262,6 +281,7 @@ export const deleteActivity = defineService({
     await ctx.db.batch([
       sql`DELETE FROM activity WHERE id = ${id} AND kind IN ('note', 'call', 'meeting', 'email')`,
       auditInsert(ctx, "activity_deleted", `Deleted a ${current.kind}`, snapshot(current)),
+      ...(current.conversationId ? conversationAfterDelete(current.conversationId, ctx.clock.now()) : []),
     ]);
     return { deleted: 1 };
   },

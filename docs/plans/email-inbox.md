@@ -1,6 +1,6 @@
 # Plan: the email inbox
 
-Status: approved by the owner on 2026-12-14. All four steps are done. The decisions are D-134 to D-145 in
+Status: approved by the owner on 2026-12-14. All four steps are done. The decisions are D-134 to D-146 in
 [../decisions.md](../decisions.md). Step 3 changed the first choice of step 2: see D-143.
 
 ## Goal

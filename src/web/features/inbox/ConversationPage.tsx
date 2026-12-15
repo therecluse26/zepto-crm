@@ -114,11 +114,14 @@ function PersonLine({ conversation }: { conversation: ConversationDetail }) {
   );
 }
 
-/** The `mailto:` link for a team without an email provider. The Bcc copy comes back into the conversation. */
+/**
+ * The `mailto:` link for a team without an email provider. The reply address is in Cc, not in Bcc: the
+ * copy of the reply comes into the conversation, and an answer of the customer with "Reply all" too.
+ */
 function mailtoLink(conversation: ConversationDetail): string {
   const subject = /^re:/i.test(conversation.subject) ? conversation.subject : `Re: ${conversation.subject}`;
   const params = [`subject=${encodeURIComponent(subject)}`];
-  if (conversation.replyAddress) params.push(`bcc=${encodeURIComponent(conversation.replyAddress)}`);
+  if (conversation.replyAddress) params.push(`cc=${encodeURIComponent(conversation.replyAddress)}`);
   return `mailto:${encodeURIComponent(conversation.contactEmail)}?${params.join("&")}`;
 }
 
@@ -155,7 +158,8 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
       <div className="rounded-lg border border-line bg-surface px-3 py-3">
         <p className="mb-2 text-sm text-muted">
           No email provider is set up, so the CRM cannot send this reply. Write it in your mail program. The
-          Bcc address puts a copy of the reply into this conversation.
+          Cc address puts a copy of your reply into this conversation. An answer of the customer comes here
+          only when the customer uses &ldquo;Reply all&rdquo;.
         </p>
         <a
           href={mailtoLink(conversation)}
@@ -214,6 +218,12 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
 /** One conversation of the inbox: the messages, the person, the assigned member and the reply box. */
 export function ConversationPage() {
   const { id } = route.useParams();
+  // The router keeps the component when only the ID changes. The key gives each conversation fresh state:
+  // its own "marked as read" flag, and an empty reply box with a new message ID.
+  return <Conversation key={id} id={id} />;
+}
+
+function Conversation({ id }: { id: string }) {
   const boot = useBoot();
   const query = useQuery({
     queryKey: inboxKeys.one(id),

@@ -5,6 +5,7 @@ import { loadConfig } from "../src/worker/env";
 import { createCompany } from "../src/worker/services/companies";
 import {
   baseSubject,
+  dmarcPassed,
   inboxRecipient,
   isAutomatic,
   newReplyToken,
@@ -14,7 +15,7 @@ import {
 import { mergeRecords } from "../src/worker/services/merge";
 import { createPerson, deletePerson } from "../src/worker/services/people";
 import { listTimeline, listUnmatchedEmails } from "../src/worker/services/timeline";
-import { cost, fakeClock, inboundMessage, testCtx, testEnv } from "./helpers";
+import { cost, DMARC_PASS, fakeClock, inboundMessage, testCtx, testEnv } from "./helpers";
 
 const INBOX = "inbox@acme.example";
 
@@ -79,9 +80,43 @@ describe("inbox helpers", () => {
     expect(isAutomatic(h({ "Auto-Submitted": "no" }))).toBe(false);
     expect(isAutomatic(h({ "Auto-Submitted": "auto-replied" }))).toBe(true);
     expect(isAutomatic(h({ Precedence: "bulk" }))).toBe(true);
-    expect(isAutomatic(h({ Precedence: "list" }))).toBe(false);
+    expect(isAutomatic(h({ Precedence: "list" }))).toBe(true);
+    expect(isAutomatic(h({ "List-Id": "Customers <customers.lists.example>" }))).toBe(true);
     expect(isAutomatic(h({ "X-Autoreply": "yes" }))).toBe(true);
     expect(isAutomatic(h({ "Content-Type": 'multipart/report; report-type="delivery-status"' }))).toBe(true);
+  });
+
+  it("trusts only the first Authentication-Results header, from Email Routing, with dmarc=pass", () => {
+    const h = (...values: string[]) => {
+      const headers = new Headers();
+      for (const value of values) headers.append("Authentication-Results", value);
+      return headers;
+    };
+    const cf = "mx.cloudflare.net; spf=pass smtp.mailfrom=ada@acme.example; dkim=pass header.d=acme.example";
+    expect(dmarcPassed(h(`${cf}; dmarc=pass header.from=acme.example`), "acme.example")).toBe(true);
+    expect(dmarcPassed(h(`${cf}; dmarc=pass`), "acme.example")).toBe(true);
+    expect(dmarcPassed(h(), "acme.example")).toBe(false);
+    expect(dmarcPassed(h(`${cf}; dmarc=none header.from=acme.example`), "acme.example")).toBe(false);
+    expect(dmarcPassed(h(`${cf}; dmarc=fail header.from=acme.example`), "acme.example")).toBe(false);
+    // The result is for another domain.
+    expect(dmarcPassed(h(`${cf}; dmarc=pass header.from=evil.example`), "acme.example")).toBe(false);
+    // A header of the sender comes after the header of Email Routing.
+    expect(dmarcPassed(h(`${cf}; dmarc=fail`, "evil.example; dmarc=pass"), "acme.example")).toBe(false);
+    expect(dmarcPassed(h(`${cf}; spf=pass`, "mx.cloudflare.net; dmarc=pass"), "acme.example")).toBe(false);
+    // Another server, and text in a quoted string or a comment.
+    expect(dmarcPassed(h("mx.evil.example; dmarc=pass"), "acme.example")).toBe(false);
+    expect(
+      dmarcPassed(
+        h('mx.cloudflare.net; spf=pass smtp.mailfrom="x; dmarc=pass"@evil.example; dmarc=fail'),
+        "acme.example",
+      ),
+    ).toBe(false);
+    expect(
+      dmarcPassed(
+        h("mx.cloudflare.net; spf=pass (a, b; dmarc=pass) smtp.mailfrom=x@evil.example"),
+        "acme.example",
+      ),
+    ).toBe(false);
   });
 
   it("removes reply and forward prefixes from a subject", () => {
@@ -260,7 +295,7 @@ describe("inbox: mail that is not accepted", () => {
     await createPerson(admin, { firstName: "Grace", lastName: "Hopper", email: "grace@navy.example" });
     const message = inboundMessage(
       `
-From: ${user?.email}
+${DMARC_PASS}From: ${user?.email}
 To: grace@navy.example
 Cc: ${INBOX}
 Subject: Proposal
@@ -276,6 +311,26 @@ Here it is.
       outcome: { status: "logged" },
     });
     expect(await count("conversations")).toBe(0);
+  });
+
+  it("drops mail of a mailing list", async () => {
+    const { ctx } = await setup();
+    const message = inboundMessage(customer({ extra: "List-Id: <customers.lists.example>\n" }), INBOX);
+    expect(await receiveInboxEmail(ctx, message, null)).toMatchObject({ status: "ignored" });
+    expect(await count("conversations")).toBe(0);
+  });
+
+  it("a copy of a known message uses no place below the daily cap", async () => {
+    const { ctx } = await setup({ INBOX_DAILY_CAP: "1" });
+    expect(await receiveInboxEmail(ctx, inboundMessage(customer(), INBOX), null)).toMatchObject({
+      status: "received",
+    });
+    const copy = await cost(ctx, async () => {
+      expect(await receiveInboxEmail(ctx, inboundMessage(customer(), INBOX), null)).toEqual({
+        status: "duplicate",
+      });
+    });
+    expect(copy.written).toBe(0);
   });
 
   it("rejects mail above the daily cap and accepts it again the next UTC day", async () => {

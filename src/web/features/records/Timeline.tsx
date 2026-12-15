@@ -99,6 +99,12 @@ function EmailContent({
           : to.length > 0 && `To ${addressNames(to)}`}
         {cc.length > 0 && ` · Cc ${addressNames(cc)}`}
       </p>
+      {data.sending === true && (
+        <p role="status" className="mb-2 text-xs font-medium text-warning">
+          Not confirmed. The CRM started to send this reply and has no result. Look in the sent mail of the
+          provider before you send it again.
+        </p>
+      )}
       {html !== null && html !== "" ? (
         <SanitizedHtml html={html} />
       ) : (

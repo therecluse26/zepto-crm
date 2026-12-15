@@ -202,3 +202,6 @@ export function inboundMessage(raw: string, to: string): InboundMail & { rejecte
     },
   };
 }
+
+/** The first header that Email Routing adds to each message: the sender's domain passed DMARC. */
+export const DMARC_PASS = "Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass\n";

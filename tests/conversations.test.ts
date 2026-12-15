@@ -12,9 +12,19 @@ import {
   updateConversation,
 } from "../src/worker/services/conversations";
 import { receiveInboxEmail } from "../src/worker/services/inbox";
+import { deleteActivity } from "../src/worker/services/timeline";
 import { createPerson } from "../src/worker/services/people";
 import { uuidv7 } from "../src/shared/id";
-import { asUser, fakeClock, inboundMessage, makeUser, testCtx, testEnv, type TestCtx } from "./helpers";
+import {
+  asUser,
+  DMARC_PASS,
+  fakeClock,
+  inboundMessage,
+  makeUser,
+  testCtx,
+  testEnv,
+  type TestCtx,
+} from "./helpers";
 
 const INBOX = "inbox@acme.example";
 
@@ -223,6 +233,58 @@ describe("conversations: reply", () => {
     expect(mail.sent).toHaveLength(1);
   });
 
+  it("a second request during the send gets a conflict and sends nothing", async () => {
+    let release = () => {};
+    const sent: OutboundMail[] = [];
+    const slow: MailSender = {
+      provider: "brevo",
+      enabled: true,
+      threading: false,
+      send: (mail) => {
+        sent.push(mail);
+        return new Promise((resolve) => {
+          release = () => resolve({ providerId: "<slow-1@brevo.example>" });
+        });
+      },
+    };
+    const { admin, receive } = await setup(slow);
+    const id = await receive(customer("s1@navy.example"));
+    const messageId = uuidv7();
+    const first = replyToConversation(admin, { id, messageId, text: "Once" });
+    await expect.poll(() => sent.length).toBe(1);
+
+    await expect(replyToConversation(admin, { id, messageId, text: "Once" })).rejects.toMatchObject({
+      code: "conflict",
+      status: 409,
+    });
+    release();
+    expect((await first).data).not.toHaveProperty("sending");
+    expect(await replyToConversation(admin, { id, messageId, text: "Once" })).toMatchObject({
+      id: messageId,
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps an unconfirmed reply after an unknown error, so no retry sends it again", async () => {
+    const broken: MailSender = {
+      provider: "brevo",
+      enabled: true,
+      threading: false,
+      send: () => Promise.reject(new TypeError("socket closed")),
+    };
+    const { admin, receive } = await setup(broken);
+    const id = await receive(customer("u1@navy.example"));
+    const messageId = uuidv7();
+    await expect(replyToConversation(admin, { id, messageId, text: "Hello" })).rejects.toThrow(
+      "socket closed",
+    );
+    await expect(replyToConversation(admin, { id, messageId, text: "Hello" })).rejects.toMatchObject({
+      code: "conflict",
+    });
+    const kept = (await getConversation(admin, { id })).messages.find((m) => m.id === messageId);
+    expect(kept?.data).toMatchObject({ direction: "out", sending: true });
+  });
+
   it("keeps nothing when the provider refuses, and gives the kind of the error", async () => {
     const mail = fakeMail(
       new MailSendError("quota", "Resend refused the email (429): daily quota", "daily_quota_exceeded"),
@@ -267,10 +329,10 @@ describe("conversations: reply", () => {
 });
 
 describe("conversations: a reply from a mail program", () => {
-  const memberMail = (from: string, bcc: string, id: string) => `
-From: Ada Admin <${from}>
+  const memberMail = (from: string, cc: string, id: string, auth = DMARC_PASS) => `
+${auth}From: Ada Admin <${from}>
 To: Grace Hopper <grace@navy.example>
-Bcc: ${bcc}
+Cc: ${cc}
 Subject: Re: Question about the quote
 Message-ID: <${id}>
 Content-Type: text/plain
@@ -280,7 +342,7 @@ It is $400.
 > Can you send the price
 `;
 
-  it("goes into the conversation when the Bcc address has the token", async () => {
+  it("goes into the conversation when the Cc address has the token", async () => {
     const { admin, system, receive } = await setup();
     const id = await receive(customer("mp1@navy.example"));
     const detail = await getConversation(admin, { id });
@@ -318,5 +380,63 @@ It is $400.
       null,
     );
     expect(outcome).toMatchObject({ status: "member" });
+  });
+
+  it("is a customer message when the sender's domain did not pass DMARC", async () => {
+    const { admin, system, receive } = await setup();
+    const id = await receive(customer("mp5@navy.example"));
+    const address = (await getConversation(admin, { id })).replyAddress ?? "";
+    const token = address.slice("inbox+".length, address.indexOf("@"));
+    const user = userOf(admin);
+    for (const [n, auth] of [
+      [6, ""],
+      [7, "Authentication-Results: mx.cloudflare.net; spf=pass; dkim=none; dmarc=none\n"],
+      [8, "Authentication-Results: evil.example; dmarc=pass\n"],
+    ] as const) {
+      const forged = memberMail(user.email, address, `mp${n}@acme.example`, auth);
+      expect(await receiveInboxEmail(system, inboundMessage(forged, address), token)).toMatchObject({
+        status: "received",
+        conversationId: id,
+      });
+    }
+    const after = await getConversation(admin, { id });
+    expect(after).toMatchObject({ lastDirection: "in", unread: true, assigneeId: null });
+    expect(after.messages.filter((m) => m.data?.direction === "out")).toHaveLength(0);
+    expect(after.messages.every((m) => m.actorId === null)).toBe(true);
+  });
+});
+
+describe("conversations: deletes and errors", () => {
+  it("a deleted message leaves the inbox list with the message before it", async () => {
+    const { admin, receive } = await setup();
+    const id = await receive(customer("x1@navy.example", { extra: "" }));
+    await receive(
+      customer("x2@navy.example", { extra: "In-Reply-To: <x1@navy.example>\n" }).replace(
+        "Can you send the price\nfor 20 seats?",
+        "Buy cheap watches",
+      ),
+    );
+    const before = await getConversation(admin, { id });
+    expect(before.preview).toBe("Buy cheap watches");
+    const newest = before.messages.at(-1);
+    const oldest = before.messages[0];
+    if (!newest || !oldest) throw new Error("no messages");
+
+    await deleteActivity(admin, { id: newest.id });
+    const after = await getConversation(admin, { id });
+    expect(after.preview).toBe("Can you send the price for 20 seats?");
+    expect(after.lastMessageAt).toBe(oldest.createdAt);
+
+    await deleteActivity(admin, { id: oldest.id });
+    expect((await getConversation(admin, { id })).preview).toBe("");
+  });
+
+  it("names the field personId when the person does not exist", async () => {
+    const { admin, receive } = await setup();
+    const id = await receive(customer("p1@navy.example"));
+    await expect(updateConversation(admin, { id, personId: uuidv7() })).rejects.toMatchObject({
+      code: "validation_failed",
+      details: [{ path: "personId" }],
+    });
   });
 });

@@ -130,7 +130,7 @@ export const updateConversation = defineService({
       );
       if (!user) throw invalidField("assigneeId", "This member does not exist or is disabled");
     }
-    const links = input.personId ? await resolveLinks(ctx, "person", input.personId) : null;
+    const links = input.personId ? await resolveLinks(ctx, "person", input.personId, "personId") : null;
     const now = ctx.clock.now();
     const set: Sql[] = [];
     if (input.status !== undefined) set.push(sql`status = ${input.status}`);
@@ -176,6 +176,31 @@ function messageIdOf(providerId: string): string | null {
   return /^[^\s<>@]+@[^\s<>@]+$/.test(id) ? id : null;
 }
 
+/** A reply with an ID that is in use: the same reply again, or a refusal. */
+function sameReply(item: TimelineItem, conversationId: string): TimelineItem {
+  if (item.conversationId !== conversationId) throw invalidField("messageId", "This ID is in use");
+  if (item.data?.sending === true) throw new AppError("conflict", 409, "This reply is being sent");
+  return item;
+}
+
+/** Writes the claim of a reply. Returns the reply when a request with the same ID came first. */
+async function claimReply(
+  ctx: Ctx,
+  activityId: string,
+  conversationId: string,
+  entry: Parameters<typeof activityInsert>[1],
+): Promise<TimelineItem | null> {
+  try {
+    await ctx.db.batch([activityInsert(ctx, entry)]);
+    return null;
+  } catch (err) {
+    if (!(err instanceof Error) || !/UNIQUE constraint failed: activity/i.test(err.message)) throw err;
+    const row = await ctx.db.first(authoredQuery(activityId));
+    if (!row) throw err;
+    return sameReply(timelineFromRow(row), conversationId);
+  }
+}
+
 export const replyToConversation = defineService({
   name: "conversations.reply",
   summary:
@@ -215,11 +240,7 @@ export const replyToConversation = defineService({
       | undefined;
     if (!row) throw notFound("The conversation");
     const existing = sent?.rows[0];
-    if (existing) {
-      const item = timelineFromRow(existing);
-      if (item.conversationId !== input.id) throw invalidField("messageId", "This ID is in use");
-      return item;
-    }
+    if (existing) return sameReply(timelineFromRow(existing), input.id);
 
     // Newest first. The threading headers name the messages that have a `Message-ID`.
     const recent = (messages?.rows ?? []).map(timelineFromRow);
@@ -237,6 +258,23 @@ export const replyToConversation = defineService({
     const subject = /^re:/i.test(row.subject) ? row.subject : `Re: ${row.subject}`;
     const lastInId = typeof lastIn?.data?.messageId === "string" ? lastIn.data.messageId : "";
 
+    // The row of the reply comes first, as a claim. A second request with the same ID finds it and sends
+    // nothing, also when it comes at the same moment and also with a provider that has no idempotency key.
+    const claimed = await claimReply(ctx, activityId, input.id, {
+      id: activityId,
+      kind: "email",
+      occurredAt: ctx.clock.now(),
+      title: subject,
+      body: input.text,
+      data: { direction: "out", from, to, cc, provider: ctx.mail.provider, sending: true },
+      actorId: user.id,
+      personId: row.personId,
+      companyId: row.companyId,
+      externalId: null,
+      conversationId: input.id,
+    });
+    if (claimed) return claimed;
+
     let providerId: string;
     try {
       ({ providerId } = await ctx.mail.send({
@@ -251,7 +289,10 @@ export const replyToConversation = defineService({
         idempotencyKey: activityId,
       }));
     } catch (err) {
+      // An unknown error can come after the provider sent the email. The claim then stays, and the reply
+      // shows as "not confirmed". Without a doubt about the send, the claim goes, so the member can try again.
       if (!(err instanceof MailSendError)) throw err;
+      await ctx.db.run(sql`DELETE FROM activity WHERE id = ${activityId} AND kind = 'email'`);
       console.error("reply not sent", ctx.mail.provider, err.kind, err.code);
       throw new AppError("email_not_sent", STATUS[err.kind], err.message, { kind: err.kind });
     }
@@ -259,19 +300,9 @@ export const replyToConversation = defineService({
     const now = ctx.clock.now();
     const sentId = messageIdOf(providerId);
     const results = await ctx.db.batch([
-      activityInsert(ctx, {
-        id: activityId,
-        kind: "email",
-        occurredAt: now,
-        title: subject,
-        body: input.text,
-        data: { direction: "out", from, to, cc, messageId: sentId, provider: ctx.mail.provider, providerId },
-        actorId: user.id,
-        personId: row.personId,
-        companyId: row.companyId,
-        externalId: `inbox:${sentId ?? providerId}`,
-        conversationId: input.id,
-      }),
+      sql`UPDATE activity SET data = json_set(json_remove(data, '$.sending'), '$.messageId', ${sentId},
+            '$.providerId', ${providerId}), externalId = ${`inbox:${sentId ?? providerId}`}
+          WHERE id = ${activityId} AND kind = 'email'`,
       // A reply marks the conversation as read and gives it to the member, if no member has it.
       sql`UPDATE conversations SET lastMessageAt = ${now}, lastDirection = 'out', unread = 0,
             preview = ${input.text.replace(/\s+/g, " ").slice(0, INBOX_PREVIEW_MAX)},

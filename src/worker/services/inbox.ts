@@ -66,10 +66,33 @@ export function inboxRecipient(inbox: string | null, to: string): { token: strin
 export function isAutomatic(headers: Headers): boolean {
   const submitted = (headers.get("auto-submitted") ?? "").trim().toLowerCase();
   if (submitted !== "" && submitted !== "no") return true;
-  if (/^(bulk|junk|auto_reply)$/i.test((headers.get("precedence") ?? "").trim())) return true;
+  if (/^(bulk|junk|list|auto_reply)$/i.test((headers.get("precedence") ?? "").trim())) return true;
+  // A mailing list names itself in `List-Id` (RFC 2919).
+  if (headers.has("list-id")) return true;
   if (headers.has("x-autoreply") || headers.has("x-autorespond")) return true;
   const type = headers.get("content-type") ?? "";
   return /multipart\/report/i.test(type) && /report-type\s*=\s*"?delivery-status/i.test(type);
+}
+
+/**
+ * True when Email Routing found that the `From` domain passed DMARC. Email Routing puts its own
+ * `Authentication-Results` header first (RFC 8601). A sender can add more of these headers, so only the
+ * first one counts, and only when it comes from `mx.cloudflare.net`.
+ */
+export function dmarcPassed(headers: Headers, domain: string): boolean {
+  // `Headers` joins repeated headers with ", ". Quoted strings and comments can hold commas and
+  // semicolons, so they go first. Then the first comma ends the header of Cloudflare.
+  let value = (headers.get("authentication-results") ?? "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  for (let before = ""; before !== value;) {
+    before = value;
+    value = value.replace(/\([^()]*\)/g, " ");
+  }
+  const parts = (value.split(",")[0] ?? "").split(";").map((part) => part.trim().toLowerCase());
+  if (parts[0]?.split(/\s+/)[0] !== "mx.cloudflare.net") return false;
+  const dmarc = parts.find((part) => /^dmarc\s*=/.test(part));
+  if (!dmarc || !/^dmarc\s*=\s*pass\b/.test(dmarc)) return false;
+  const from = /\bheader\.from\s*=\s*([^\s;]+)/.exec(dmarc)?.[1];
+  return from === undefined || from === domain.toLowerCase();
 }
 
 /** The subject without `Re:`, `Fwd:` and the same prefixes of other languages. */
@@ -185,16 +208,23 @@ export async function receiveInboxEmail(
   if (!inbox) return reject("This address does not accept email");
 
   // These checks use only the headers. The message is not read yet.
-  const sender = flatten(addressParser(mail.headers.get("from") ?? ""))[0];
+  const senders = flatten(addressParser(mail.headers.get("from") ?? ""));
+  const sender = senders[0];
   if (!sender) return reject("The message has no sender");
   if (sender.email === inbox) return { status: "ignored", reason: "The message comes from the inbox itself" };
   if (isAutomatic(mail.headers)) return { status: "ignored", reason: "The message is automatic" };
 
-  const member = await ctx.db.first<{ id: string; name: string }>(
-    sql`SELECT id, name FROM users WHERE email = ${sender.email} AND status = 'active'`,
-  );
+  // The `From` header can be forged. Mail counts as the mail of a member only when Email Routing found
+  // that its domain passed DMARC. Other mail with the address of a member is a customer message.
+  const domain = sender.email.slice(sender.email.lastIndexOf("@") + 1);
+  const member =
+    senders.length === 1 && dmarcPassed(mail.headers, domain)
+      ? await ctx.db.first<{ id: string; name: string }>(
+          sql`SELECT id, name FROM users WHERE email = ${sender.email} AND status = 'active'`,
+        )
+      : null;
   if (member) {
-    // A member who answers from a mail program puts `inbox+<token>@…` in Bcc. The email is then a
+    // A member who answers from a mail program puts `inbox+<token>@…` in Cc. The email is then a
     // reply in that conversation. Without a token, the email goes to email logging.
     const thread = token
       ? await ctx.db.first<Thread>(
@@ -204,6 +234,15 @@ export async function receiveInboxEmail(
       : null;
     if (!thread) return { status: "member", outcome: await logInboundEmail(ctx, mail) };
     return memberReply(ctx, mail, thread, { id: member.id, name: member.name, email: sender.email });
+  }
+  // A copy of a message that is here already does not use a place below the daily cap. The check after
+  // the cap stays, for two copies at the same moment and for a message without a `Message-ID`.
+  const headerId = (mail.headers.get("message-id") ?? "").replace(/[<>\s]/g, "").slice(0, 300);
+  if (headerId !== "") {
+    const known = await ctx.db.first(
+      sql`SELECT 1 AS found FROM activity WHERE externalId = ${`inbox:${headerId}`}`,
+    );
+    if (known) return { status: "duplicate" };
   }
   if (!(await claimToday(ctx))) return reject("This inbox accepts no more email today. Try again tomorrow.");
 
