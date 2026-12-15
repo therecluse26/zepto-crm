@@ -190,7 +190,7 @@ export function apiReference(): string {
     "| 422 | `validation_failed` | The input is not valid. `details` lists each field. |",
     "| 422 | `too_many_rows` | The sort needs a narrower filter. The message tells what to add. |",
     "| 429 | `write_budget_reached` | The database reached a daily limit of the Cloudflare plan. The limit resets at 00:00 UTC. |",
-    "| 422, 429, 502, 503 | `email_not_sent` | The email provider did not send a reply. `details.kind` is `rejected`, `quota`, `temporary` or `config`. |",
+    "| 422, 429, 502, 503 | `email_not_sent` | The email provider did not send a reply. `details.kind` is `rejected`, `quota`, `temporary`, `config` or `unknown`; with `unknown` the email was possibly sent. |",
     "| 500 | `internal` | The Worker failed. The body has no details. |",
     "| 503 | `access_not_configured` | Cloudflare Access is not set up. The Worker serves no data. |",
     "",

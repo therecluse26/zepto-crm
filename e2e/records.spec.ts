@@ -170,6 +170,11 @@ test("the keyboard moves through a table and the command palette", async ({ page
   await page.keyboard.press("t");
   await expect(page).toHaveURL(/\/tasks$/);
 
+  // "g m" opens the inbox. The record page uses "e" alone, so the inbox has another key.
+  await page.keyboard.press("g");
+  await page.keyboard.press("m");
+  await expect(page).toHaveURL(/\/inbox$/);
+
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox").fill("go to deals");
   await page.keyboard.press("Enter");

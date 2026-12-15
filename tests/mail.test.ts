@@ -164,12 +164,15 @@ describe("Resend adapter", () => {
     expect(err.message).not.toContain(KEY);
   });
 
-  it("a network failure and an answer without an ID are temporary errors", async () => {
+  // After these two, the provider possibly sent the email. A retry could send it two times.
+  it("a network failure and an answer without an ID are unknown results", async () => {
     const down = { calls: [], fetch: () => Promise.reject(new Error(`socket closed for ${KEY}`)) };
     const err = await failure(resendSender(down, KEY).send(mail));
-    expect(err.kind).toBe("temporary");
+    expect(err.kind).toBe("unknown");
     expect(err.message).not.toContain(KEY);
-    expect((await failure(resendSender(fakeHttp(json(200, {})), KEY).send(mail))).kind).toBe("temporary");
+    expect((await failure(resendSender(fakeHttp(json(200, {})), KEY).send(mail))).kind).toBe("unknown");
+    expect((await failure(brevoSender(fakeHttp(json(201, {})), KEY).send(mail))).kind).toBe("unknown");
+    expect((await failure(brevoSender(down, KEY).send(mail))).kind).toBe("unknown");
   });
 });
 
@@ -240,7 +243,7 @@ describe("Cloudflare adapter", () => {
     ["E_DAILY_LIMIT_EXCEEDED", "quota"],
     ["E_INTERNAL_SERVER_ERROR", "temporary"],
     ["E_RECIPIENT_SUPPRESSED", "rejected"],
-    [undefined, "temporary"],
+    [undefined, "unknown"],
   ])("code %s is a %s error", async (code, kind) => {
     const fake = binding(() => Promise.reject(Object.assign(new Error("refused"), code ? { code } : {})));
     const err = await failure(cloudflareMailSender(fake).send(mail));

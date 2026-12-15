@@ -5,7 +5,7 @@ import { loadConfig } from "../src/worker/env";
 import { createCompany } from "../src/worker/services/companies";
 import {
   baseSubject,
-  dmarcPassed,
+  senderVerified,
   inboxRecipient,
   isAutomatic,
   newReplyToken,
@@ -86,33 +86,49 @@ describe("inbox helpers", () => {
     expect(isAutomatic(h({ "Content-Type": 'multipart/report; report-type="delivery-status"' }))).toBe(true);
   });
 
-  it("trusts only the first Authentication-Results header, from Email Routing, with dmarc=pass", () => {
+  it("trusts only the first Authentication-Results header, from Email Routing: DMARC, or DKIM without DMARC", () => {
     const h = (...values: string[]) => {
       const headers = new Headers();
       for (const value of values) headers.append("Authentication-Results", value);
       return headers;
     };
-    const cf = "mx.cloudflare.net; spf=pass smtp.mailfrom=ada@acme.example; dkim=pass header.d=acme.example";
-    expect(dmarcPassed(h(`${cf}; dmarc=pass header.from=acme.example`), "acme.example")).toBe(true);
-    expect(dmarcPassed(h(`${cf}; dmarc=pass`), "acme.example")).toBe(true);
-    expect(dmarcPassed(h(), "acme.example")).toBe(false);
-    expect(dmarcPassed(h(`${cf}; dmarc=none header.from=acme.example`), "acme.example")).toBe(false);
-    expect(dmarcPassed(h(`${cf}; dmarc=fail header.from=acme.example`), "acme.example")).toBe(false);
+    const cf = "mx.cloudflare.net; spf=pass smtp.mailfrom=ada@acme.example; dkim=none";
+    expect(senderVerified(h(`${cf}; dmarc=pass header.from=acme.example`), "acme.example")).toBe(true);
+    expect(senderVerified(h(`${cf}; dmarc=pass`), "acme.example")).toBe(true);
+    expect(senderVerified(h(), "acme.example")).toBe(false);
+    expect(senderVerified(h(`${cf}; dmarc=none header.from=acme.example`), "acme.example")).toBe(false);
+    expect(senderVerified(h(`${cf}; dmarc=fail header.from=acme.example`), "acme.example")).toBe(false);
     // The result is for another domain.
-    expect(dmarcPassed(h(`${cf}; dmarc=pass header.from=evil.example`), "acme.example")).toBe(false);
+    expect(senderVerified(h(`${cf}; dmarc=pass header.from=evil.example`), "acme.example")).toBe(false);
     // A header of the sender comes after the header of Email Routing.
-    expect(dmarcPassed(h(`${cf}; dmarc=fail`, "evil.example; dmarc=pass"), "acme.example")).toBe(false);
-    expect(dmarcPassed(h(`${cf}; spf=pass`, "mx.cloudflare.net; dmarc=pass"), "acme.example")).toBe(false);
-    // Another server, and text in a quoted string or a comment.
-    expect(dmarcPassed(h("mx.evil.example; dmarc=pass"), "acme.example")).toBe(false);
+    expect(senderVerified(h(`${cf}; dmarc=fail`, "evil.example; dmarc=pass"), "acme.example")).toBe(false);
+    expect(senderVerified(h(`${cf}; spf=pass`, "mx.cloudflare.net; dmarc=pass"), "acme.example")).toBe(false);
+    // A domain without a DMARC record proves itself with a DKIM signature of the same domain.
+    const dkim = (d: string, dmarc = "none") =>
+      `mx.cloudflare.net; spf=pass; dkim=pass header.d=${d}; dmarc=${dmarc}`;
+    expect(senderVerified(h(dkim("acme.example")), "acme.example")).toBe(true);
     expect(
-      dmarcPassed(
+      senderVerified(h("mx.cloudflare.net; spf=pass; dkim=pass header.d=acme.example"), "acme.example"),
+    ).toBe(true);
+    expect(senderVerified(h(dkim("evil.example")), "acme.example")).toBe(false);
+    expect(senderVerified(h(dkim("acme.example", "fail")), "acme.example")).toBe(false);
+    expect(senderVerified(h(dkim("sub.acme.example")), "acme.example")).toBe(false);
+    expect(
+      senderVerified(
+        h("mx.cloudflare.net; spf=pass smtp.mailfrom=x@acme.example; dmarc=none"),
+        "acme.example",
+      ),
+    ).toBe(false);
+    // Another server, and text in a quoted string or a comment.
+    expect(senderVerified(h("mx.evil.example; dmarc=pass"), "acme.example")).toBe(false);
+    expect(
+      senderVerified(
         h('mx.cloudflare.net; spf=pass smtp.mailfrom="x; dmarc=pass"@evil.example; dmarc=fail'),
         "acme.example",
       ),
     ).toBe(false);
     expect(
-      dmarcPassed(
+      senderVerified(
         h("mx.cloudflare.net; spf=pass (a, b; dmarc=pass) smtp.mailfrom=x@evil.example"),
         "acme.example",
       ),

@@ -849,21 +849,28 @@ assistant with a token must not send email in the name of the team.
   claim. A second request with the same ID finds it: during the send it gets status 409 (`conflict`), and
   after the send it gets the first reply. So one ID sends one email, with each provider.
 - After the send, the CRM completes the row and the conversation.
-- A provider error (`MailSendError`) removes the claim. The page shows the error and keeps the draft, so
-  the member can try again. The CRM does not try again by itself.
-- `email_not_sent` has the status of the kind: `rejected` 422, `quota` 429, `temporary` 502, `config` 503.
+- A provider error of the kind `rejected`, `quota`, `temporary` or `config` means "not sent". It removes the
+  claim. The page shows the error and keeps the draft, so the member can try again. The CRM does not try
+  again by itself.
+- The kind `unknown` means "possibly sent": a broken connection, an answer "OK" without a message ID, or a
+  Cloudflare error without a code. The claim then stays, also after an error that is not a `MailSendError`.
+- `email_not_sent` has the status of the kind: `rejected` 422, `quota` 429, `temporary` 502, `config` 503,
+  `unknown` 502.
 
-**Reason:** a customer must never get one reply two times.
-**Risk:** after an unknown error, or when the Worker stops during the send, nobody knows if the email went
-out. The claim then stays. The timeline shows the reply as "Not confirmed", and the same draft cannot send
-again. The member looks in the sent mail of the provider before writing a new reply.
+**Reason:** a customer must never get one reply two times. Brevo and Cloudflare take no idempotency key, so
+only the claim stops a second send.
+**Risk:** after an unknown result, nobody knows if the email went out. The timeline shows the reply as
+"Not confirmed", and the same draft cannot send again. For one minute, the same ID gets 409 ("being sent");
+after that, it gets `email_not_sent` with the kind `unknown`. The reply box asks the member to look in the
+sent mail of the provider, and offers **Send it as a new reply**. That button uses a new ID, so it can send
+a second copy; the member decides.
 **Cost:** a reply that the provider refuses writes 6 rows: the claim and its removal.
 
 ### D-143 Without a provider, a reply uses the mail program of the member
 
 The reply box becomes a `mailto:` link. It fills in the customer address, the `Re:` subject and
 `inbox+<token>@…` in **Cc**. Mail from an active member to that address is a reply in that conversation,
-when the member's domain passes DMARC (D-146). Mail from a member to the inbox address without a token goes
+when Email Routing proved the member's domain (D-146). Mail from a member to the inbox address without a token goes
 to email logging (D-108).
 **Reason:** the inbox then works on a free account with no email provider. The address is in Cc and not in
 Bcc, so an answer of the customer with "Reply all" also comes into the conversation.
@@ -883,23 +890,27 @@ have these values yet.
 Unread conversations have a dot and bold text. They are not sorted first.
 **Reason:** "unread first" needs one more index on `conversations`, and a short inbox does not need it.
 
-### D-146 Mail counts as the mail of a member only after DMARC passed
+### D-146 Mail counts as the mail of a member only when Email Routing proved the domain
 
 The `From` header can be forged, and each customer knows the reply token of their conversation. So mail
 with the address of a member is the mail of the member only when all of these are true:
 
 - The first `Authentication-Results` header comes from `mx.cloudflare.net`. Email Routing puts this header
   first; a sender can add more headers after it, and the CRM ignores them.
-- That header has `dmarc=pass`. If it names `header.from`, that domain is the domain of the sender.
+- That header has `dmarc=pass` (and, if it names `header.from`, that domain is the domain of the sender),
+  **or** it has `dmarc=none` and `dkim=pass` with `header.d` equal to the domain of the sender.
 - The message has one `From` address.
 
-Other mail with the address of a member is a customer message. In a conversation, it then does not mark
-the conversation as read and does not assign it.
-**Owner.** The owner decided this after the review of the pull request. Without the check, a customer
-could write a false "reply of Alice" into the conversation.
-**Cost:** a member whose domain has no DMARC record, or whose mail fails DMARC, cannot reply through the
-mail program into a conversation. Their mail shows as a customer message. Email logging (D-108) does
-not have this check.
+`dmarc=fail` and the other DMARC results always refuse. SPF alone does not count: it proves the envelope
+domain, not the `From` domain. Other mail with the address of a member is a customer message. In a
+conversation, it then does not mark the conversation as read and does not assign it.
+**Owner.** The owner decided this after the first review of the pull request; the DKIM rule came from the
+second review. Without the check, a customer could write a false "reply of Alice" into the conversation.
+**Reason for DKIM:** a domain without a DMARC record gives `dmarc=none`. A DKIM signature of the same
+domain is the same proof that DMARC uses, so a team without DMARC can still reply from a mail program.
+**Cost:** a member whose mail has no DKIM signature of their own domain, and no DMARC pass, cannot reply
+through the mail program into a conversation. Their mail shows as a customer message. Email logging
+(D-108) does not have this check.
 **Source:** <https://developers.cloudflare.com/email-service/api/route-emails/email-handler/#authentication-results>,
 read on 2026-12-14.
 

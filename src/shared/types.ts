@@ -119,7 +119,7 @@ export interface Conversation {
 
 export interface ConversationDetail extends Conversation {
   /**
-   * `inbox+<token>@…`. A reply from a mail program with this address in Bcc goes into the conversation.
+   * `inbox+<token>@…`. A reply from a mail program with this address in Cc goes into the conversation.
    * Null when no inbox address is configured.
    */
   replyAddress: string | null;

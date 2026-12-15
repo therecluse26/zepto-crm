@@ -96,7 +96,9 @@ Choices made during step 2 (they become decisions in step 4):
 - A reply is sent during the request. A failed send shows an error and a "Try again" button. The CRM does
   not try again by itself, so a customer never gets one reply two times.
 - Without a provider, the reply box is a `mailto:` link. It fills in the address, the `Re:` subject and the
-  CRM address in Bcc. The current logging path then puts the sent reply on the timeline.
+  CRM address in Bcc. The current logging path then puts the sent reply on the timeline. (Changed in step
+  3 and after the review: the link puts `inbox+<token>@…` in Cc, and the reply goes into the
+  conversation. See D-143.)
 
 Choices made during step 3 (they become decisions in step 4):
 
@@ -110,7 +112,7 @@ Choices made during step 3 (they become decisions in step 4):
   gets it as `Idempotency-Key`.
 - A reply assigns the conversation to the member when no member has it.
 - Mail from a member to `inbox+<token>@…` is a reply in that conversation. The `mailto:` link puts this
-  address in Bcc, so a reply from a mail program also comes into the conversation.
+  address in Cc (Bcc before the review), so a reply from a mail program also comes into the conversation.
 - If the provider sends the email but the database write fails, the email is sent and not recorded.
   A second click with the same draft sends nothing at Resend for 24 hours.
 

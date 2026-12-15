@@ -157,7 +157,19 @@ export const updateConversation = defineService({
   },
 });
 
-const STATUS: Record<MailErrorKind, number> = { rejected: 422, quota: 429, temporary: 502, config: 503 };
+const STATUS: Record<MailErrorKind, number> = {
+  rejected: 422,
+  quota: 429,
+  temporary: 502,
+  config: 503,
+  unknown: 502,
+};
+
+/** A claim that is older than this, and still `sending`, had no result. The request has ended. */
+const SEND_WINDOW_MS = 60_000;
+
+const NOT_CONFIRMED =
+  "The CRM does not know if this reply was sent. Look in the sent mail of the email provider before you send it again.";
 
 /** The text of the last customer message, as a quote under the reply. */
 function quote(message: TimelineItem | undefined): string {
@@ -177,9 +189,13 @@ function messageIdOf(providerId: string): string | null {
 }
 
 /** A reply with an ID that is in use: the same reply again, or a refusal. */
-function sameReply(item: TimelineItem, conversationId: string): TimelineItem {
+function sameReply(item: TimelineItem, conversationId: string, now: number): TimelineItem {
   if (item.conversationId !== conversationId) throw invalidField("messageId", "This ID is in use");
-  if (item.data?.sending === true) throw new AppError("conflict", 409, "This reply is being sent");
+  if (item.data?.sending === true) {
+    if (now - item.createdAt < SEND_WINDOW_MS)
+      throw new AppError("conflict", 409, "This reply is being sent");
+    throw new AppError("email_not_sent", STATUS.unknown, NOT_CONFIRMED, { kind: "unknown" });
+  }
   return item;
 }
 
@@ -197,7 +213,7 @@ async function claimReply(
     if (!(err instanceof Error) || !/UNIQUE constraint failed: activity/i.test(err.message)) throw err;
     const row = await ctx.db.first(authoredQuery(activityId));
     if (!row) throw err;
-    return sameReply(timelineFromRow(row), conversationId);
+    return sameReply(timelineFromRow(row), conversationId, ctx.clock.now());
   }
 }
 
@@ -240,7 +256,7 @@ export const replyToConversation = defineService({
       | undefined;
     if (!row) throw notFound("The conversation");
     const existing = sent?.rows[0];
-    if (existing) return sameReply(timelineFromRow(existing), input.id);
+    if (existing) return sameReply(timelineFromRow(existing), input.id, ctx.clock.now());
 
     // Newest first. The threading headers name the messages that have a `Message-ID`.
     const recent = (messages?.rows ?? []).map(timelineFromRow);
@@ -289,9 +305,14 @@ export const replyToConversation = defineService({
         idempotencyKey: activityId,
       }));
     } catch (err) {
-      // An unknown error can come after the provider sent the email. The claim then stays, and the reply
-      // shows as "not confirmed". Without a doubt about the send, the claim goes, so the member can try again.
+      // An error can come after the provider sent the email. The claim then stays, and the reply shows as
+      // "Not confirmed". Only when the provider clearly did not send does the claim go, so the member can
+      // try again with the same draft.
       if (!(err instanceof MailSendError)) throw err;
+      if (err.kind === "unknown") {
+        console.error("reply possibly sent", ctx.mail.provider, err.code);
+        throw new AppError("email_not_sent", STATUS.unknown, NOT_CONFIRMED, { kind: "unknown" });
+      }
       await ctx.db.run(sql`DELETE FROM activity WHERE id = ${activityId} AND kind = 'email'`);
       console.error("reply not sent", ctx.mail.provider, err.kind, err.code);
       throw new AppError("email_not_sent", STATUS[err.kind], err.message, { kind: err.kind });

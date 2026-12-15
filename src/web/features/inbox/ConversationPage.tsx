@@ -13,7 +13,7 @@ import { Input, NativeSelect, Textarea } from "../../components/Form";
 import { PickerPopover, RecordPickerList } from "../../components/Pickers";
 import { EmptyState, Spinner } from "../../components/States";
 import { errorText, toast } from "../../components/Toast";
-import { apiGet, apiPatch, apiPost } from "../../lib/api";
+import { ApiError, apiGet, apiPatch, apiPost } from "../../lib/api";
 import { useIsPhone } from "../../lib/hooks";
 import { keys } from "../../lib/records";
 import { TimelineEntry } from "../records/Timeline";
@@ -48,16 +48,32 @@ function PersonLine({ conversation }: { conversation: ConversationDetail }) {
     void client.invalidateQueries({ queryKey: ["timeline"] });
   };
   const create = useMutation({
-    mutationFn: async () => {
-      const person = await apiPost<Person>("/people", {
-        ...splitName(conversation.contactName),
-        email: conversation.contactEmail,
-      });
+    mutationFn: async (): Promise<{ id: string; created: boolean }> => {
+      let person: { id: string; created: boolean };
+      try {
+        const made = await apiPost<Person>("/people", {
+          ...splitName(conversation.contactName),
+          email: conversation.contactEmail,
+        });
+        person = { id: made.id, created: true };
+      } catch (error) {
+        // A member added the person after the conversation started. Link that person.
+        const existingId =
+          error instanceof ApiError && error.code === "conflict"
+            ? (error.details as { existingId?: unknown } | undefined)?.existingId
+            : undefined;
+        if (typeof existingId !== "string") throw error;
+        person = { id: existingId, created: false };
+      }
       await apiPatch<Conversation>(`/conversations/${conversation.id}`, { personId: person.id });
       return person;
     },
     onSuccess: (person) => {
-      toast.info(`${person.name} is now a person in the CRM`);
+      toast.info(
+        person.created
+          ? "The contact is now a person in the CRM"
+          : "A person with this email exists. The conversation is now linked to that person.",
+      );
       refresh();
       void client.invalidateQueries({ queryKey: keys.lists("person") });
     },
@@ -132,10 +148,12 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
   const [cc, setCc] = useState("");
   // One ID for each draft. A second click on Send with the same draft sends no second email.
   const [messageId, setMessageId] = useState(() => uuidv7());
+  // True after a send with no result. The member checks the sent mail of the provider first.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const send = useMutation({
-    mutationFn: () =>
+    mutationFn: (id: string) =>
       apiPost<TimelineItem>(`/conversations/${conversation.id}/replies`, {
-        messageId,
+        messageId: id,
         text: text.trim(),
         cc: cc
           .split(/[,;\s]+/)
@@ -146,12 +164,30 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
       setText("");
       setCc("");
       setMessageId(uuidv7());
+      setUnconfirmed(false);
       toast.info("The reply is sent");
       void client.invalidateQueries({ queryKey: inboxKeys.all });
       void client.invalidateQueries({ queryKey: ["timeline"] });
     },
-    onError: (error) => toast.error(errorText(error)),
+    onError: (error) => {
+      const kind =
+        error instanceof ApiError ? (error.details as { kind?: unknown } | undefined)?.kind : undefined;
+      if (kind === "unknown") {
+        setUnconfirmed(true);
+        void client.invalidateQueries({ queryKey: inboxKeys.one(conversation.id) });
+        return;
+      }
+      toast.error(errorText(error));
+    },
   });
+  const submit = () => send.mutate(messageId);
+  // A new ID makes a new email. Only for a member who checked that the first one did not go out.
+  const sendAsNew = () => {
+    const id = uuidv7();
+    setMessageId(id);
+    setUnconfirmed(false);
+    send.mutate(id);
+  };
 
   if (!boot.inbox.sending) {
     return (
@@ -178,7 +214,7 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
       className="rounded-lg border border-line bg-surface px-3 py-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) send.mutate();
+        if (ready && !unconfirmed) submit();
       }}
     >
       <p className="mb-2 text-xs text-muted">
@@ -191,7 +227,7 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
         rows={5}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready) send.mutate();
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready && !unconfirmed) submit();
         }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -206,10 +242,26 @@ function ReplyBox({ conversation }: { conversation: ConversationDetail }) {
           <Kbd>Ctrl</Kbd>
           <Kbd>Enter</Kbd>
         </span>
-        <Button type="submit" variant="primary" disabled={!ready} icon={<Send className="size-3.5" />}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!ready || unconfirmed}
+          icon={<Send className="size-3.5" />}
+        >
           {send.isPending ? "Sending" : "Send"}
         </Button>
       </div>
+      {unconfirmed && (
+        <div role="alert" className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+          <p>
+            The CRM does not know if this reply was sent. Look in the sent mail of the email provider. If the
+            reply is not there, send it as a new reply.
+          </p>
+          <Button size="sm" className="mt-2" disabled={!ready} onClick={sendAsNew}>
+            Send it as a new reply
+          </Button>
+        </div>
+      )}
       <p className="mt-2 text-xs text-subtle">The reply quotes the last message of the customer.</p>
     </form>
   );

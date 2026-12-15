@@ -54,12 +54,12 @@ function detail(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").slice(0, 300) : "";
 }
 
-/** Sends the request. A network failure is a temporary error. */
+/** Sends the request. After a network failure, the provider possibly has the message: the kind is `unknown`. */
 async function post(http: HttpClient, provider: string, url: string, init: RequestInit): Promise<Response> {
   try {
     return await http.fetch(url, { method: "POST", ...init });
   } catch {
-    throw new MailSendError("temporary", `${provider} could not be reached`);
+    throw new MailSendError("unknown", `The connection to ${provider} failed. The email was possibly sent.`);
   }
 }
 
@@ -127,7 +127,7 @@ export function resendSender(http: HttpClient, apiKey: string): MailSender {
       });
       const body = await errorBody(res);
       if (res.ok && typeof body.id === "string") return { providerId: body.id };
-      if (res.ok) throw new MailSendError("temporary", "Resend gave no message ID");
+      if (res.ok) throw new MailSendError("unknown", "Resend accepted the email but gave no message ID");
       const name = detail(body.name);
       throw new MailSendError(
         resendKind(res.status, name),
@@ -174,7 +174,7 @@ export function brevoSender(http: HttpClient, apiKey: string): MailSender {
       });
       const body = await errorBody(res);
       if (res.ok && typeof body.messageId === "string") return { providerId: body.messageId };
-      if (res.ok) throw new MailSendError("temporary", "Brevo gave no message ID");
+      if (res.ok) throw new MailSendError("unknown", "Brevo accepted the email but gave no message ID");
       const code = detail(body.code);
       throw new MailSendError(
         brevoKind(res.status),

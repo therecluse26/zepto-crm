@@ -447,6 +447,8 @@ export function TimelineEntry({
     void client.invalidateQueries({ queryKey: ["timeline"] });
     void client.invalidateQueries({ queryKey: keys.recent() });
     void client.invalidateQueries({ queryKey: ["unmatched"] });
+    // A message of a conversation also shows on the conversation page and in the inbox list.
+    if (item.conversationId) void client.invalidateQueries({ queryKey: ["inbox"] });
   };
   const save = useMutation({
     mutationFn: (body: string) => apiPatch<TimelineItem>(`/activity/${item.id}`, { body }),

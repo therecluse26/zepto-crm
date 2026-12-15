@@ -285,6 +285,44 @@ describe("conversations: reply", () => {
     expect(kept?.data).toMatchObject({ direction: "out", sending: true });
   });
 
+  it("keeps the claim after an unknown result, and a new message ID sends again", async () => {
+    let calls = 0;
+    const flaky: MailSender = {
+      provider: "brevo",
+      enabled: true,
+      threading: false,
+      send: () =>
+        ++calls === 1
+          ? Promise.reject(new MailSendError("unknown", "The connection to Brevo failed"))
+          : Promise.resolve({ providerId: "<ok-2@brevo.example>" }),
+    };
+    const { admin, clock, receive } = await setup(flaky);
+    const id = await receive(customer("k1@navy.example"));
+    const messageId = uuidv7();
+    await expect(replyToConversation(admin, { id, messageId, text: "Hello" })).rejects.toMatchObject({
+      code: "email_not_sent",
+      status: 502,
+      details: { kind: "unknown" },
+    });
+    const kept = (await getConversation(admin, { id })).messages.find((m) => m.id === messageId);
+    expect(kept?.data).toMatchObject({ sending: true });
+
+    // During the first minute the send can still run. After it, the answer says what happened.
+    await expect(replyToConversation(admin, { id, messageId, text: "Hello" })).rejects.toMatchObject({
+      code: "conflict",
+    });
+    clock.advance(61_000);
+    await expect(replyToConversation(admin, { id, messageId, text: "Hello" })).rejects.toMatchObject({
+      code: "email_not_sent",
+      details: { kind: "unknown" },
+    });
+    expect(calls).toBe(1);
+
+    const again = await replyToConversation(admin, { id, messageId: uuidv7(), text: "Hello" });
+    expect(again.data).toMatchObject({ direction: "out", providerId: "<ok-2@brevo.example>" });
+    expect(calls).toBe(2);
+  });
+
   it("keeps nothing when the provider refuses, and gives the kind of the error", async () => {
     const mail = fakeMail(
       new MailSendError("quota", "Resend refused the email (429): daily quota", "daily_quota_exceeded"),

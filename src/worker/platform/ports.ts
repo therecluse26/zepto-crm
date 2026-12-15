@@ -121,10 +121,12 @@ export interface MailSender {
 /**
  * - `rejected`: the provider refused this message. The same message fails again.
  * - `quota`: the daily or monthly limit of the provider is used up.
- * - `temporary`: the provider or the network failed. The same message can work later.
+ * - `temporary`: the provider failed and did not send. The same message can work later.
  * - `config`: the API key, the sending domain or the plan is wrong. An admin must change it.
+ * - `unknown`: nobody knows if the provider sent the message, for example after a broken connection.
+ *   A second send can give the customer two copies.
  */
-export type MailErrorKind = "rejected" | "quota" | "temporary" | "config";
+export type MailErrorKind = "rejected" | "quota" | "temporary" | "config" | "unknown";
 
 /** The one error type of every adapter. The message never contains the API key. */
 export class MailSendError extends Error {

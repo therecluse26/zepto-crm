@@ -144,3 +144,73 @@ test("the person timeline links the email to its conversation", async ({ page })
   await timeline.getByRole("link", { name: "Open the conversation" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(subject);
 });
+
+test("Create person links a person who was added after the conversation started", async ({
+  page,
+  request,
+}) => {
+  const late = { name: `Lars Late${stamp}`, email: `lars.${stamp}@customer.example` };
+  const lateSubject = `Late person ${stamp}`;
+  const raw = [
+    `From: ${late.name} <${late.email}>`,
+    `To: ${INBOX_ADDRESS}`,
+    `Subject: ${lateSubject}`,
+    `Message-ID: <late-${stamp}@customer.example>`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    "Hello from Lars.",
+    "",
+  ].join("\r\n");
+  await sendEmail(request, APP_URL, raw, { from: late.email, to: INBOX_ADDRESS });
+  const created = await request.post("/api/people", {
+    data: { firstName: "Lars", lastName: `Late${stamp}`, email: late.email },
+    headers: { Origin: APP_URL },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+
+  await page.goto("/inbox");
+  await page
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("listitem")
+    .filter({ hasText: lateSubject })
+    .getByRole("link")
+    .click();
+  await page.getByRole("button", { name: "Create person" }).click();
+  await expect(page.getByText("A person with this email exists.")).toBeVisible();
+  await expect(page.getByRole("link", { name: late.name })).toBeVisible();
+});
+
+test("a deleted message leaves the conversation page at once", async ({ page, request }) => {
+  const spamSubject = `Spam ${stamp}`;
+  const raw = (id: string, text: string) =>
+    [
+      `From: Sam Spam <sam.${stamp}@customer.example>`,
+      `To: ${INBOX_ADDRESS}`,
+      `Subject: ${spamSubject}`,
+      `Message-ID: <${id}>`,
+      `In-Reply-To: <spam-1-${stamp}@customer.example>`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      text,
+      "",
+    ].join("\r\n");
+  const envelope = { from: `sam.${stamp}@customer.example`, to: INBOX_ADDRESS };
+  await sendEmail(request, APP_URL, raw(`spam-1-${stamp}@customer.example`, "A real question."), envelope);
+  await sendEmail(request, APP_URL, raw(`spam-2-${stamp}@customer.example`, "Buy cheap watches."), envelope);
+
+  await page.goto("/inbox");
+  const spamRow = page.getByRole("list", { name: "Conversations" }).getByRole("listitem").filter({
+    hasText: spamSubject,
+  });
+  await expect(spamRow).toContainText("Buy cheap watches.");
+  await spamRow.getByRole("link").click();
+  const messages = page.getByRole("list", { name: "Messages" });
+  const spam = messages.getByRole("listitem").filter({ hasText: "Buy cheap watches." });
+  await spam.getByRole("button", { name: "Entry actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(messages).not.toContainText("Buy cheap watches.");
+  await expect(messages).toContainText("A real question.");
+
+  await page.getByRole("link", { name: "Back to the inbox" }).click();
+  await expect(spamRow).toContainText("A real question.");
+});

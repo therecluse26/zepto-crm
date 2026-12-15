@@ -237,8 +237,8 @@ conversation on the **Inbox** page. A member assigns it, replies and closes it.
 
 Without a provider, the reply box is a link that opens your mail program. The link puts
 `inbox+<token>@…` in Cc, so your reply also comes into the conversation. An answer of the customer comes
-back only when the customer uses "Reply all". Your reply counts as yours only when your domain passes DMARC;
-otherwise it shows as a customer message (D-146).
+back only when the customer uses "Reply all". Your reply counts as yours only when your domain passes DMARC, or
+has a DKIM signature; otherwise it shows as a customer message (D-146).
 
 The inbox accepts email from any sender. It accepts 500 emails in one UTC day; set `INBOX_DAILY_CAP` to
 change this. Above the limit, the sender gets a bounce. The inbox never sends an automatic reply, and it

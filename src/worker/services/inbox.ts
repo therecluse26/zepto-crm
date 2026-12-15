@@ -75,11 +75,12 @@ export function isAutomatic(headers: Headers): boolean {
 }
 
 /**
- * True when Email Routing found that the `From` domain passed DMARC. Email Routing puts its own
- * `Authentication-Results` header first (RFC 8601). A sender can add more of these headers, so only the
- * first one counts, and only when it comes from `mx.cloudflare.net`.
+ * True when Email Routing proved that the `From` domain sent the message: DMARC passed, or a DKIM signature
+ * of that domain passed. Email Routing puts its own `Authentication-Results` header first (RFC 8601). A
+ * sender can add more of these headers, so only the first one counts, and only from `mx.cloudflare.net`.
+ * SPF alone does not count: it proves the envelope domain, not the `From` domain.
  */
-export function dmarcPassed(headers: Headers, domain: string): boolean {
+export function senderVerified(headers: Headers, domain: string): boolean {
   // `Headers` joins repeated headers with ", ". Quoted strings and comments can hold commas and
   // semicolons, so they go first. Then the first comma ends the header of Cloudflare.
   let value = (headers.get("authentication-results") ?? "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -89,10 +90,20 @@ export function dmarcPassed(headers: Headers, domain: string): boolean {
   }
   const parts = (value.split(",")[0] ?? "").split(";").map((part) => part.trim().toLowerCase());
   if (parts[0]?.split(/\s+/)[0] !== "mx.cloudflare.net") return false;
+  const own = domain.toLowerCase();
+  const property = (part: string, name: string) =>
+    new RegExp(`(?:^|\\s)${name.replace(".", "\\.")}\\s*=\\s*([^\\s;]+)`).exec(part)?.[1];
+
   const dmarc = parts.find((part) => /^dmarc\s*=/.test(part));
-  if (!dmarc || !/^dmarc\s*=\s*pass\b/.test(dmarc)) return false;
-  const from = /\bheader\.from\s*=\s*([^\s;]+)/.exec(dmarc)?.[1];
-  return from === undefined || from === domain.toLowerCase();
+  const result = dmarc ? /^dmarc\s*=\s*([a-z]+)/.exec(dmarc)?.[1] : "none";
+  if (result === "pass") {
+    const from = dmarc ? property(dmarc, "header.from") : undefined;
+    return from === undefined || from === own;
+  }
+  // `fail`, `temperror` and the other results refuse. Only a domain without a DMARC record (`none`) can
+  // prove itself with a DKIM signature of the same domain.
+  if (result !== "none") return false;
+  return parts.some((part) => /^dkim\s*=\s*pass\b/.test(part) && property(part, "header.d") === own);
 }
 
 /** The subject without `Re:`, `Fwd:` and the same prefixes of other languages. */
@@ -134,7 +145,7 @@ interface Thread {
   companyId: string | null;
 }
 
-/** The email of a member, sent from a mail program with the reply address in Bcc. */
+/** The email of a member, sent from a mail program with the reply address in Cc. */
 async function memberReply(
   ctx: Ctx,
   mail: InboundMail,
@@ -214,11 +225,11 @@ export async function receiveInboxEmail(
   if (sender.email === inbox) return { status: "ignored", reason: "The message comes from the inbox itself" };
   if (isAutomatic(mail.headers)) return { status: "ignored", reason: "The message is automatic" };
 
-  // The `From` header can be forged. Mail counts as the mail of a member only when Email Routing found
-  // that its domain passed DMARC. Other mail with the address of a member is a customer message.
+  // The `From` header can be forged. Mail counts as the mail of a member only when Email Routing proved
+  // the domain (D-146). Other mail with the address of a member is a customer message.
   const domain = sender.email.slice(sender.email.lastIndexOf("@") + 1);
   const member =
-    senders.length === 1 && dmarcPassed(mail.headers, domain)
+    senders.length === 1 && senderVerified(mail.headers, domain)
       ? await ctx.db.first<{ id: string; name: string }>(
           sql`SELECT id, name FROM users WHERE email = ${sender.email} AND status = 'active'`,
         )

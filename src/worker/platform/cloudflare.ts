@@ -150,8 +150,9 @@ export function cloudflareMailSender(binding: SendEmail): MailSender {
       } catch (err) {
         const code = (err as { code?: unknown } | null)?.code;
         const message = err instanceof Error ? err.message.replace(/\s+/g, " ").slice(0, 300) : "no reason";
+        // Without a code, the error can come after the send. Nobody knows if the email went out.
         if (typeof code !== "string") {
-          throw new MailSendError("temporary", `Cloudflare Email Sending failed: ${message}`);
+          throw new MailSendError("unknown", `Cloudflare Email Sending failed: ${message}`);
         }
         throw new MailSendError(
           SEND_EMAIL_KINDS[code] ?? "rejected",
