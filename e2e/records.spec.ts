@@ -156,6 +156,40 @@ test("edit a field, add a note and complete a task", async ({ page }) => {
   await expect(page.getByText("Send the price list")).toBeVisible();
 });
 
+test("a deleted task can be undone, and is deleted when the message goes away", async ({ page }) => {
+  const title = `Undo check ${stamp}`;
+  await page.goto("/tasks");
+  await appReady(page);
+  await page.getByRole("textbox", { name: "New task", exact: true }).fill(title);
+  await page.keyboard.press("Enter");
+  const task = page.getByRole("checkbox", { name: `Done: ${title}` });
+  await expect(task).toBeVisible();
+
+  const remove = async () => {
+    await page.getByRole("button", { name: `Actions for the task ${title}` }).click();
+    await page.getByRole("menuitem", { name: "Delete task" }).click();
+    await expect(task).toBeHidden();
+    return page.getByRole("status").filter({ hasText: `Deleted the task “${title}”` });
+  };
+
+  // Undo: the task comes back and is still there after a reload.
+  await (await remove()).getByRole("button", { name: "Undo" }).click();
+  await expect(task).toBeVisible();
+  await page.reload();
+  await expect(task).toBeVisible();
+
+  // Closing the message deletes the task on the server.
+  const deleted = page.waitForResponse(
+    (r) => r.request().method() === "DELETE" && r.url().includes("/api/tasks/"),
+  );
+  await (await remove()).getByRole("button", { name: "Dismiss" }).click();
+  expect((await deleted).ok()).toBe(true);
+  await page.reload();
+  await appReady(page);
+  await expect(page.getByRole("textbox", { name: "New task", exact: true })).toBeVisible();
+  await expect(task).toBeHidden();
+});
+
 test("the keyboard moves through a table and the command palette", async ({ page }) => {
   await page.goto("/companies");
   await appReady(page);

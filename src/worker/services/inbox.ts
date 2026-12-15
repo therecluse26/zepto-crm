@@ -226,7 +226,7 @@ export async function receiveInboxEmail(
   if (isAutomatic(mail.headers)) return { status: "ignored", reason: "The message is automatic" };
 
   // The `From` header can be forged. Mail counts as the mail of a member only when Email Routing proved
-  // the domain (D-146). Other mail with the address of a member is a customer message.
+  // the domain (D-147). Other mail with the address of a member is a customer message.
   const domain = sender.email.slice(sender.email.lastIndexOf("@") + 1);
   const member =
     senders.length === 1 && senderVerified(mail.headers, domain)

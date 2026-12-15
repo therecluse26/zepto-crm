@@ -89,7 +89,7 @@ the Email Routing settings, for the reply addresses `inbox+<token>@…`. Subaddr
 ### Email (outbound, optional)
 
 The CRM sends an email only when a member replies in the inbox. An admin selects one provider. Without a
-provider, the CRM sends nothing and the member replies from a mail program (D-143).
+provider, the CRM sends nothing and the member replies from a mail program (D-144).
 
 Read on 2026-12-14 from <https://resend.com/pricing>, <https://www.brevo.com/pricing/> and
 <https://developers.cloudflare.com/email-service/platform/pricing/>.
@@ -314,7 +314,7 @@ an index.
 
 - The daily counter writes 1 row for each customer email. It is included above. A copy of a known message
   uses no place below the cap.
-- A reply writes its row before it sends (D-142). A refused reply therefore writes the row and removes it.
+- A reply writes its row before it sends (D-143). A refused reply therefore writes the row and removes it.
 - The cap `INBOX_DAILY_CAP` (default 500) limits customer email to about 4,500 rows written in one day:
   4.5% of the daily limit.
 - A reply also uses the quota of the email provider. See "Email (outbound, optional)".

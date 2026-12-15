@@ -209,6 +209,13 @@ records stays on the list.
 
 It shows with a line through it. **Reason:** the user can undo a wrong click.
 
+### D-134 A deleted task can be undone for five seconds
+
+The task leaves the lists at once and a message offers "Undo". The `DELETE` request goes to the server
+only when the message goes away without "Undo": it timed out, was closed, or a newer message pushed it
+out. **Reason:** "Delete task" is one click in a menu with no question first, and the user can undo a
+wrong click (D-63). **Cost:** if the tab closes within the five seconds, the task is not deleted.
+
 ### D-64 Any member can edit or delete any note, call or meeting
 
 The audit log keeps the text from before the change. **Reason:** a small team corrects its shared records. An owner who wants
@@ -532,7 +539,7 @@ The CRM has no setting for its email address. The `From` header of the email mus
 active member. Other email is rejected at the SMTP level, so the sender gets a bounce message.
 
 **Reason:** the address is a routing rule in the Cloudflare dashboard. A second copy in the CRM could be
-wrong. **Exception since D-136:** mail to `INBOX_ADDRESS` goes to the inbox, not to email logging. **Limit:** a `From` header can be forged (D-43). A forged email can add a false entry to a
+wrong. **Exception since D-137:** mail to `INBOX_ADDRESS` goes to the inbox, not to email logging. **Limit:** a `From` header can be forged (D-43). A forged email can add a false entry to a
 timeline. It cannot read data. The CRM does not check the SPF, DKIM or DMARC result of an email in v1.
 
 ### D-109 How an email finds its person
@@ -751,7 +758,7 @@ an export blocks other requests while it runs.
 The plan with the facts of each provider is [plans/email-inbox.md](plans/email-inbox.md). The owner
 approved it on 2026-12-14.
 
-### D-134 Sending goes through the `MailSender` port
+### D-135 Sending goes through the `MailSender` port
 
 `src/worker/platform/ports.ts` defines `MailSender`. The adapters are `resendSender` and `brevoSender` in
 `src/worker/platform/mail.ts`, and `cloudflareMailSender` in `src/worker/platform/cloudflare.ts`.
@@ -766,7 +773,7 @@ approved it on 2026-12-14.
 **Owner.** The owner asked for a generic port, so no service depends on one provider.
 **To change:** a new provider is one new adapter and one new value in `MAIL_PROVIDERS`.
 
-### D-135 Resend is the first provider; Cloudflare Email Sending is not the default
+### D-136 Resend is the first provider; Cloudflare Email Sending is not the default
 
 Resend (100 emails a day) and Brevo (300 emails a day) have free plans. Cloudflare Email Sending sends to
 any recipient only on Workers Paid.
@@ -774,14 +781,14 @@ The `send_email` binding is not in `wrangler.jsonc`. An admin who uses Cloudflar
 **Reason:** a binding that a free account cannot use can possibly make the deploy button fail.
 **Not verified:** that failure. Nobody has tested it.
 
-### D-136 One shared inbox, one assigned member for each conversation
+### D-137 One shared inbox, one assigned member for each conversation
 
 Customers write to one address, `INBOX_ADDRESS`. Each conversation has a status (`open` or `closed`), an
 optional assigned member and an optional person.
 **Owner.** A small team shares one address; an inbox for each member needs a
 routing rule for each member.
 
-### D-137 A reply comes from the inbox address with the name of the member
+### D-138 A reply comes from the inbox address with the name of the member
 
 `From` is `"<member> (<workspace>)" <INBOX_ADDRESS>`. `Reply-To` is `inbox+<replyToken>@<domain>`.
 The subject starts with `Re:`. Below the text of the member, the email quotes the last message of the
@@ -789,7 +796,7 @@ customer. The timeline keeps only the text of the member.
 **Owner.** The answer of the customer always comes back to the CRM, not to the
 private address of a member.
 
-### D-138 A reply finds its conversation by the token, then by `References`
+### D-139 A reply finds its conversation by the token, then by `References`
 
 1. The `+token` part of the envelope recipient matches `conversations.replyToken`.
 2. A message ID in `In-Reply-To` or `References` matches `activity.externalId` (`inbox:<message-id>`).
@@ -802,7 +809,7 @@ accepts no standard headers. The token works with each provider.
 **Risk:** the token is not a strong secret. A stranger who knows it can add one message to that
 conversation.
 
-### D-139 The inbox accepts mail from any sender, below a daily cap
+### D-140 The inbox accepts mail from any sender, below a daily cap
 
 - An unknown sender starts a conversation without a person. The page shows **Create person** and
   **Link to a person**.
@@ -818,7 +825,7 @@ conversation.
 **Owner.** The cap keeps spam from using the daily budget of rows written: 500
 messages write about 4,500 rows.
 
-### D-140 Each message of a conversation is an `email` row in `activity`
+### D-141 Each message of a conversation is an `email` row in `activity`
 
 The new column `activity.conversationId` links the row to its conversation. With a person, the message also
 shows on the timeline of the person, with a link to the conversation.
@@ -834,7 +841,7 @@ shows on the timeline of the person, with a link to the conversation.
 **Reason:** one table for the timeline and the audit log (see the architecture). A second message table
 needs its own search, deletion and merge rules.
 
-### D-141 The permission `email.send`: an API token never sends email
+### D-142 The permission `email.send`: an API token never sends email
 
 `conversations.reply` needs `email.send`. Each member in the browser has it. An API token does not have
 it, also with full scope.
@@ -842,7 +849,7 @@ it, also with full scope.
 assistant with a token must not send email in the name of the team.
 **To change:** a token scope for sending, when the owner asks for it.
 
-### D-142 A reply is sent during the request, one time
+### D-143 A reply is sent during the request, one time
 
 - The browser makes the ID of the reply. Resend also gets the ID as `Idempotency-Key`.
 - The CRM writes the row of the reply **before** it sends, with `sending: true` in its data. This row is a
@@ -866,18 +873,18 @@ sent mail of the provider, and offers **Send it as a new reply**. That button us
 a second copy; the member decides.
 **Cost:** a reply that the provider refuses writes 6 rows: the claim and its removal.
 
-### D-143 Without a provider, a reply uses the mail program of the member
+### D-144 Without a provider, a reply uses the mail program of the member
 
 The reply box becomes a `mailto:` link. It fills in the customer address, the `Re:` subject and
 `inbox+<token>@…` in **Cc**. Mail from an active member to that address is a reply in that conversation,
-when Email Routing proved the member's domain (D-146). Mail from a member to the inbox address without a token goes
+when Email Routing proved the member's domain (D-147). Mail from a member to the inbox address without a token goes
 to email logging (D-108).
 **Reason:** the inbox then works on a free account with no email provider. The address is in Cc and not in
 Bcc, so an answer of the customer with "Reply all" also comes into the conversation.
 **Cost:** the reply comes from the private address of the member. An answer with "Reply" (not "Reply all")
 goes only to that address and not to the CRM.
 
-### D-144 The mail settings are secrets, not in the repository
+### D-145 The mail settings are secrets, not in the repository
 
 `INBOX_ADDRESS`, `MAIL_PROVIDER` and `MAIL_API_KEY` are not in `wrangler.jsonc` and not in
 `.dev.vars.example`. The README tells the admin to add them as secrets.
@@ -885,12 +892,12 @@ goes only to that address and not to the CRM.
 have these values yet.
 **Reason 2:** `wrangler deploy` removes plain variables that were added in the dashboard. Secrets stay.
 
-### D-145 The inbox list is in the order of the last message
+### D-146 The inbox list is in the order of the last message
 
 Unread conversations have a dot and bold text. They are not sorted first.
 **Reason:** "unread first" needs one more index on `conversations`, and a short inbox does not need it.
 
-### D-146 Mail counts as the mail of a member only when Email Routing proved the domain
+### D-147 Mail counts as the mail of a member only when Email Routing proved the domain
 
 The `From` header can be forged, and each customer knows the reply token of their conversation. So mail
 with the address of a member is the mail of the member only when all of these are true:

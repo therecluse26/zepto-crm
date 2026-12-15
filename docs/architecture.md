@@ -129,7 +129,7 @@ permission to the roles that have it. The first user who signs in becomes an adm
 Cloudflare bindings. `src/worker/platform/mail.ts` has the `MailSender` adapters for Resend and Brevo;
 they use the `Http` port. `cloudflareMailSender` in `cloudflare.ts` uses the optional `send_email` binding.
 `MAIL_PROVIDER` selects one adapter. Without it, `disabledMailSender` refuses each send. The inbox
-replies through this port only (D-134).
+replies through this port only (D-135).
 Tests replace the clock and outbound HTTP with fakes. A move to another host needs new adapters, not new
 services.
 
@@ -161,7 +161,7 @@ the ID of a new record, so a repeated create request makes no duplicate.
 - The `activity` table has a link to a person, a company and a deal. One entry can show on three
   timelines without a copy.
 - A message of the inbox has `activity.conversationId`. With a person, it also shows on the timeline of
-  that person. A reply finds its conversation by the token in `inbox+<token>@…` (D-138).
+  that person. A reply finds its conversation by the token in `inbox+<token>@…` (D-139).
 - The audit log is the same table. Each change of the settings adds a row with a kind that starts with
   `audit.`. An admin reads all rows in **Settings → Audit log** (`GET /api/audit`).
 

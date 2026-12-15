@@ -1,7 +1,7 @@
 # Plan: the email inbox
 
-Status: approved by the owner on 2026-12-14. All four steps are done. The decisions are D-134 to D-146 in
-[../decisions.md](../decisions.md). Step 3 changed the first choice of step 2: see D-143.
+Status: approved by the owner on 2026-12-14. All four steps are done. The decisions are D-135 to D-147 in
+[../decisions.md](../decisions.md). Step 3 changed the first choice of step 2: see D-144.
 
 ## Goal
 
@@ -98,7 +98,7 @@ Choices made during step 2 (they become decisions in step 4):
 - Without a provider, the reply box is a `mailto:` link. It fills in the address, the `Re:` subject and the
   CRM address in Bcc. The current logging path then puts the sent reply on the timeline. (Changed in step
   3 and after the review: the link puts `inbox+<token>@…` in Cc, and the reply goes into the
-  conversation. See D-143.)
+  conversation. See D-144.)
 
 Choices made during step 3 (they become decisions in step 4):
 
@@ -118,7 +118,7 @@ Choices made during step 3 (they become decisions in step 4):
 
 ### Step 4: documentation
 
-- New entries in `docs/decisions.md`, from D-134.
+- New entries in `docs/decisions.md`, from D-135.
 - `docs/free-tier-budget.md`: rows of each inbound message and each reply, and the limits of each
   provider.
 - `README.md` and **Settings → Email**: how to set up the inbox address, subaddresses and a provider.
