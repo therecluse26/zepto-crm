@@ -18,6 +18,7 @@ import { activityInsert, type ActivityEntry } from "./activity-log";
 import { loadWorkspace } from "./bootstrap";
 import { emit } from "./events";
 import { replyAddress } from "./inbox";
+import { inboxAddressesQuery, resolveInbox } from "./inbox-addresses";
 import { invalidField } from "./records/common";
 import { defineService } from "./service";
 import { authoredQuery, conversationMessagesQuery, resolveLinks, timelineFromRow } from "./timeline";
@@ -88,13 +89,14 @@ export const listConversations = defineService({
 });
 
 async function loadDetail(ctx: Ctx, id: string): Promise<ConversationDetail> {
-  const [conversation, messages] = await ctx.db.batch([
+  const [conversation, messages, saved] = await ctx.db.batch([
     sql`SELECT ${SELECT}, c.replyToken FROM conversations c WHERE c.id = ${id}`,
     conversationMessagesQuery(id, CONVERSATION_MESSAGES_MAX),
+    inboxAddressesQuery(),
   ]);
   const row = conversation?.rows[0];
   if (!row) throw notFound("The conversation");
-  const inbox = ctx.config.inboxAddress;
+  const inbox = resolveInbox(ctx.config, saved?.rows[0]?.value).replyFrom;
   return {
     ...conversationFromRow(row),
     replyAddress: inbox ? replyAddress(inbox, row.replyToken as string) : null,
@@ -233,18 +235,23 @@ export const replyToConversation = defineService({
   run: async (ctx, input): Promise<TimelineItem> => {
     if (ctx.principal.kind !== "user") throw forbidden();
     const user = ctx.principal.user;
-    const inbox = ctx.config.inboxAddress;
-    if (!inbox || !ctx.mail.enabled) {
+    if (!ctx.mail.enabled) {
       throw new AppError("email_not_sent", 503, "No email provider is configured", { kind: "config" });
     }
     const activityId = input.messageId ?? uuidv7(ctx.clock.now());
-    const [conversation, sent, messages] = await ctx.db.batch([
+    const [conversation, sent, messages, saved] = await ctx.db.batch([
       sql`SELECT id, subject, personId, contactEmail, contactName, replyToken,
             (SELECT companyId FROM people WHERE id = c.personId) AS companyId
           FROM conversations c WHERE id = ${input.id}`,
       authoredQuery(activityId),
       conversationMessagesQuery(input.id, 20),
+      inboxAddressesQuery(),
     ]);
+    const settings = resolveInbox(ctx.config, saved?.rows[0]?.value);
+    const inbox = settings.replyFrom;
+    if (!inbox) {
+      throw new AppError("email_not_sent", 503, "No inbox address is configured", { kind: "config" });
+    }
     const row = conversation?.rows[0] as
       | {
           subject: string;
@@ -276,7 +283,9 @@ export const replyToConversation = defineService({
     const to: EmailAddress[] = [{ name: row.contactName, email: row.contactEmail }];
     // Each address one time, and not an address that the email has already.
     const own = new Set(
-      [row.contactEmail, inbox, replyAddress(inbox, row.replyToken)].map((a) => a.toLowerCase()),
+      [row.contactEmail, ...settings.addresses.flatMap((a) => [a, replyAddress(a, row.replyToken)])].map(
+        (a) => a.toLowerCase(),
+      ),
     );
     const cc = [...new Set(input.cc.map((address) => address.toLowerCase()))]
       .filter((address) => !own.has(address))

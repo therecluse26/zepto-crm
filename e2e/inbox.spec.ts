@@ -214,3 +214,66 @@ test("a deleted message leaves the conversation page at once", async ({ page, re
   await page.getByRole("link", { name: "Back to the inbox" }).click();
   await expect(spamRow).toContainText("A real question.");
 });
+
+test("an admin adds a second inbox address and picks the address that replies come from", async ({
+  page,
+  request,
+}) => {
+  const second = "support@example.com";
+  const supportSubject = `Support question ${stamp}`;
+  await page.goto("/settings/email");
+  await appReady(page);
+  const form = page.getByRole("form", { name: "Inbox addresses" });
+  await expect(form.getByText("This address comes from the secret INBOX_ADDRESS.")).toBeVisible();
+
+  const input = form.getByRole("textbox", { name: "New inbox address" });
+  await input.fill("Support+x@example.com");
+  await form.getByRole("button", { name: "Add" }).click();
+  await expect(form.getByRole("alert")).toContainText("without a + part");
+  await input.fill(second);
+  await form.getByRole("button", { name: "Add" }).click();
+  await form.getByRole("radio", { name: second }).check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved the inbox addresses")).toBeVisible();
+  await expect(form.getByRole("radio", { name: second })).toBeChecked();
+  await expect(form.getByText("Replies come from this")).toHaveCount(1);
+  await noAxeViolations(page);
+
+  // Mail to the second address goes into the same inbox. The reply address uses the reply-from address.
+  await sendEmail(
+    request,
+    APP_URL,
+    [
+      `From: ${customer.name} <${customer.email}>`,
+      `To: Acme Support <${second}>`,
+      `Subject: ${supportSubject}`,
+      `Message-ID: <support-${stamp}@customer.example>`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "Written to the support address.",
+      "",
+    ].join("\r\n"),
+    { from: customer.email, to: second },
+  );
+  await page.goto("/inbox");
+  await appReady(page);
+  await expect(page.getByText(`Customers write to ${INBOX_ADDRESS} or ${second}.`)).toBeVisible();
+  const supportRow = page
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("listitem")
+    .filter({ hasText: supportSubject });
+  await supportRow.getByRole("link").first().click();
+  await expect(page.getByText("Written to the support address.")).toBeVisible();
+  const href =
+    (await page.getByRole("link", { name: "Reply in your mail program" }).getAttribute("href")) ?? "";
+  expect(decodeURIComponent(href)).toMatch(/cc=support\+[a-z2-7]{20}@example\.com/);
+
+  // Back to the secret, so that the other tests find the inbox as before.
+  await page.goto("/settings/email");
+  await appReady(page);
+  await form.getByRole("button", { name: `Remove ${second}` }).click();
+  await form.getByRole("button", { name: `Remove ${INBOX_ADDRESS}` }).click();
+  await expect(form.getByText("No address. Without an address, the inbox is off.")).toBeVisible();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByText("This address comes from the secret INBOX_ADDRESS.")).toBeVisible();
+});

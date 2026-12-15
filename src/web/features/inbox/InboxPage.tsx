@@ -170,7 +170,14 @@ export function InboxPage() {
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin">
         <div className="mx-auto max-w-3xl px-2 py-4 md:px-6">
           <p className="mb-3 px-3 text-sm text-muted">
-            Customers write to <span className="font-medium text-fg">{boot.inbox.address}</span>.
+            Customers write to{" "}
+            {boot.inbox.addresses.map((address, index) => (
+              <span key={address}>
+                {index > 0 && (index === boot.inbox.addresses.length - 1 ? " or " : ", ")}
+                <span className="font-medium text-fg">{address}</span>
+              </span>
+            ))}
+            .
           </p>
           {query.isPending ? (
             <div className="flex justify-center py-16">

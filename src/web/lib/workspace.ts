@@ -1,6 +1,14 @@
 /** Changes to the configuration of the workspace: saved views, tags and custom fields. */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Bootstrap, FieldDef, SavedView, Tag, TagColor, ViewConfig } from "../../shared/types";
+import type {
+  Bootstrap,
+  FieldDef,
+  InboxSettings,
+  SavedView,
+  Tag,
+  TagColor,
+  ViewConfig,
+} from "../../shared/types";
 import type { Entity } from "../../shared/config";
 import { BOOT_KEY } from "../app/session";
 import { errorText, toast } from "../components/Toast";
@@ -58,6 +66,15 @@ export function useCreateTag() {
   return useBootChange(
     (input: { name: string; color?: TagColor }) => apiPost<Tag>("/tags", input),
     (boot, tag) => ({ ...boot, tags: put(boot.tags, tag).sort(byName) }),
+  );
+}
+
+/** Saves the inbox addresses and the reply-from address. An empty list goes back to the secret. */
+export function useUpdateInboxAddresses() {
+  return useBootChange(
+    (input: { addresses: string[]; replyFrom?: string }) =>
+      apiPatch<InboxSettings>("/inbox/addresses", input),
+    (boot, inbox) => ({ ...boot, inbox: { ...boot.inbox, ...inbox, address: inbox.replyFrom } }),
   );
 }
 

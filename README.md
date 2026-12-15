@@ -200,23 +200,30 @@ attachment. The page **Settings → Email** in the app shows the rules.
 
 ## Set up the inbox (optional)
 
-Customers write to one address, for example `inbox@example.com`. Each email starts or continues a
-conversation on the **Inbox** page. A member assigns it, replies and closes it.
+Customers write to one or more addresses, for example `support@example.com` and `admin@example.com`.
+Each email starts or continues a conversation on the **Inbox** page. A member assigns it, replies and
+closes it.
 
 1. Do steps 1 and 2 of "Set up inbound email". The inbox needs the same domain and Email Routing.
 2. In **Email Routing → Settings**, switch on **Subaddressing**. Replies of customers go to
    `inbox+<token>@example.com`. Without subaddressing, Email Routing rejects them.
-3. Create a routing rule for the inbox address with the action **Send to a Worker** and the Worker of the
-   CRM. Use a different address from the logging address.
-4. Add the secret `INBOX_ADDRESS` with this address, in lowercase and without `+`:
+3. For each inbox address, create a routing rule with the action **Send to a Worker** and the Worker of
+   the CRM. Use a different address from the logging address.
+4. In the app, open **Settings → Email** as an admin. Add each inbox address, without `+`, and mark the
+   address that replies come from. Then select **Save**. The CRM accepts at most 10 addresses.
+
+   Instead, you can add one address as the secret `INBOX_ADDRESS`. It applies only while no address is
+   saved in the app:
 
    ```sh
    npx wrangler secret put INBOX_ADDRESS
    ```
 
-   Or open the Worker in the dashboard, then **Settings → Variables and Secrets**, and add it with the type
-   **Secret**. Do not use the type **Text**: the next `wrangler deploy` removes text variables that were
+   Use the type **Secret**, not **Text**: the next `wrangler deploy` removes text variables that were
    added in the dashboard.
+
+   A reply token works at each inbox address. Remove an address only after its routing rule is gone,
+   because customers can still answer to it.
 
 5. Optional: select an email provider, so that members reply from the CRM. Add two more secrets:
 
@@ -226,7 +233,7 @@ conversation on the **Inbox** page. A member assigns it, replies and closes it.
    | Brevo                    | `brevo`         | An API key from **SMTP & API**         | 300 emails a day                |
    | Cloudflare Email Sending | `cloudflare`    | not used: add the `send_email` binding | none: it needs **Workers Paid** |
 
-   At Resend or Brevo, verify the domain of the inbox address. Check that the new DNS records do not
+   At Resend or Brevo, verify the domain of the address that replies come from. Check that the new DNS records do not
    replace the MX records of Email Routing.
    For Cloudflare, set up the domain for sending in **Email Service**. Then add this to `wrangler.jsonc`
    and deploy:

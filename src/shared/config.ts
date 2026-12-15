@@ -29,6 +29,10 @@ export const EMAIL_HTML_MAX = 60_000;
 /** One email is put on the timeline of this number of people at most. */
 export const EMAIL_MAX_PEOPLE = 5;
 
+/** A plain inbox address in lowercase, without a `+` part: the CRM adds `+<token>` to it for replies. */
+export const INBOX_ADDRESS_PATTERN = /^[a-z0-9._%-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+/** The most addresses that the inbox receives. Each one needs its own Email Routing rule. See D-148. */
+export const INBOX_ADDRESSES_MAX = 10;
 /** The inbox accepts this number of emails in one UTC day. `INBOX_DAILY_CAP` changes it. */
 export const INBOX_DAILY_CAP = 500;
 /** The inbox list shows this number of characters of the last message. */

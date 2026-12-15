@@ -436,9 +436,21 @@ describe("conversations: reply", () => {
 
   it("the start data tells the web app about the inbox", async () => {
     const { admin } = await setup();
-    expect((await bootstrap(admin, {})).inbox).toEqual({ address: INBOX, sending: true });
+    expect((await bootstrap(admin, {})).inbox).toEqual({
+      address: INBOX,
+      addresses: [INBOX],
+      replyFrom: INBOX,
+      source: "secret",
+      sending: true,
+    });
     const plain = await testCtx("member");
-    expect((await bootstrap(plain, {})).inbox).toEqual({ address: null, sending: false });
+    expect((await bootstrap(plain, {})).inbox).toEqual({
+      address: null,
+      addresses: [],
+      replyFrom: null,
+      source: null,
+      sending: false,
+    });
   });
 });
 

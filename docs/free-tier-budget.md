@@ -318,6 +318,9 @@ an index.
 - The cap `INBOX_DAILY_CAP` (default 500) limits customer email to about 4,500 rows written in one day:
   4.5% of the daily limit.
 - A reply also uses the quota of the email provider. See "Email (outbound, optional)".
+- With inbox addresses saved on **Settings → Email** (D-148), each email and each conversation page read 1
+  more row, and a reply reads 2 more. The start of the app reads 1 more row. Saving the list writes 2 rows.
+  These numbers were measured on 2026-12-15. With only the secret `INBOX_ADDRESS`, the numbers above stay.
 - The CPU time of the inbox handler is **not measured**. It reads the message in the same way as email
   logging.
 

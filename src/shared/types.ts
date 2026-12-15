@@ -94,8 +94,18 @@ export interface Bootstrap {
   tags: Tag[];
   /** The saved views of the caller and the shared views. */
   views: SavedView[];
-  /** The shared inbox. `address` is null when no inbox address is configured. */
-  inbox: { address: string | null; sending: boolean };
+  /** The shared inbox. `address` is the reply-from address, null when the inbox is off. */
+  inbox: InboxSettings & { address: string | null; sending: boolean };
+}
+
+/** The addresses of the shared inbox. See docs/decisions.md D-148. */
+export interface InboxSettings {
+  /** The addresses that the inbox receives, in lowercase and without a `+` part. Empty when the inbox is off. */
+  addresses: string[];
+  /** One of `addresses`: replies come from it. Null when the inbox is off. */
+  replyFrom: string | null;
+  /** `settings`: saved on Settings → Email. `secret`: the `INBOX_ADDRESS` secret. Null when the inbox is off. */
+  source: "settings" | "secret" | null;
 }
 
 /** One conversation of the shared inbox. See docs/plans/email-inbox.md. */
