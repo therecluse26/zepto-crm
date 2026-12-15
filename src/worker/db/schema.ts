@@ -261,6 +261,8 @@ export const activity = sqliteTable(
     data: text(),
     /** `Message-ID` of an email or the booking ID of a meeting. Stops duplicates. */
     externalId: text(),
+    /** The inbox conversation of an email. Null for all other rows. See docs/plans/email-inbox.md. */
+    conversationId: text(),
   },
   (t) => [
     // System rows skip this index: nothing looks them up by ID. See docs/decisions.md D-24.
@@ -279,9 +281,60 @@ export const activity = sqliteTable(
     uniqueIndex("activity_external")
       .on(t.externalId)
       .where(sql`externalId IS NOT NULL`),
+    // An inbox email without a person is in its conversation, not in "Unmatched email".
     index("activity_unmatched")
       .on(t.occurredAt)
-      .where(sql`kind = 'email' AND personId IS NULL AND companyId IS NULL AND dealId IS NULL`),
+      .where(
+        sql`kind = 'email' AND personId IS NULL AND companyId IS NULL AND dealId IS NULL AND conversationId IS NULL`,
+      ),
+    // Only the conversation: SQLite keeps the rows of one value in `pk` order, the order of arrival. The
+    // `Date` header of a customer can be wrong, so `occurredAt` does not order a conversation.
+    index("activity_conversation")
+      .on(t.conversationId)
+      .where(sql`conversationId IS NOT NULL`),
+  ],
+);
+
+/**
+ * One email conversation of the shared inbox. The messages are `email` rows of `activity` with this
+ * `conversationId`, so they also show on the timeline of the person. See docs/plans/email-inbox.md.
+ */
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    id: text().primaryKey(),
+    /** The subject of the first message, without `Re:` and `Fwd:`. */
+    subject: text().notNull(),
+    status: text({ enum: ["open", "closed"] })
+      .notNull()
+      .default("open"),
+    /** The member who handles the conversation, or null. */
+    assigneeId: text(),
+    /** The person of the contact address, or null for an unknown address. */
+    personId: text(),
+    /** Lowercase address of the customer who wrote the first message. */
+    contactEmail: text().notNull(),
+    contactName: text().notNull().default(""),
+    /** Random. A reply of the CRM has `Reply-To: inbox+<replyToken>@…`. Not a strong secret. */
+    replyToken: text().notNull(),
+    /** 1 when a customer message came after the last time a member opened the conversation. */
+    unread: integer().notNull().default(1),
+    lastMessageAt: integer().notNull(),
+    /** `in` or `out`: who wrote the last message. */
+    lastDirection: text({ enum: ["in", "out"] }).notNull(),
+    /** The start of the text of the last message, for the inbox list. */
+    preview: text().notNull().default(""),
+    createdAt: integer().notNull(),
+    updatedAt: integer().notNull(),
+  },
+  (t) => [
+    uniqueIndex("conversations_token").on(t.replyToken),
+    // The inbox list: one status, newest first.
+    index("conversations_inbox").on(t.status, t.lastMessageAt, t.id),
+    // A delete or a merge of a person finds its conversations.
+    index("conversations_person")
+      .on(t.personId)
+      .where(sql`personId IS NOT NULL`),
   ],
 );
 

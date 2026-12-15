@@ -1,5 +1,6 @@
 import * as boot from "../services/bootstrap";
 import * as companies from "../services/companies";
+import * as conversations from "../services/conversations";
 import * as deals from "../services/deals";
 import * as exports from "../services/export";
 import * as fields from "../services/fields";
@@ -129,6 +130,17 @@ export const apiRoutes: RouteDef[] = [
 
   { group: "Email", method: "GET", path: "/emails/unmatched", service: timeline.listUnmatchedEmails },
   { group: "Email", method: "POST", path: "/emails/:id/link", service: timeline.linkEmail },
+
+  { group: "Inbox", method: "GET", path: "/conversations", service: conversations.listConversations },
+  { group: "Inbox", method: "GET", path: "/conversations/:id", service: conversations.getConversation },
+  { group: "Inbox", method: "PATCH", path: "/conversations/:id", service: conversations.updateConversation },
+  {
+    group: "Inbox",
+    method: "POST",
+    path: "/conversations/:id/replies",
+    service: conversations.replyToConversation,
+    created: true,
+  },
 
   { group: "Webhooks", method: "GET", path: "/webhooks", service: webhooks.listWebhooks },
   { group: "Webhooks", method: "POST", path: "/webhooks", service: webhooks.createWebhook, created: true },

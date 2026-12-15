@@ -15,6 +15,8 @@ export interface ActivityEntry {
   body?: string | null;
   data?: unknown;
   externalId?: string | null;
+  /** The inbox conversation of an email. */
+  conversationId?: string | null;
   /** Overrides the actor. Inbound integrations pass the matched user or null. */
   actorId?: string | null;
 }
@@ -25,11 +27,12 @@ export interface ActivityEntry {
  */
 export function activityInsert(ctx: Ctx, e: ActivityEntry): Sql {
   const now = ctx.clock.now();
-  return sql`INSERT INTO activity (id, kind, occurredAt, createdAt, actorId, personId, companyId, dealId, title, body, data, externalId)
+  return sql`INSERT INTO activity (id, kind, occurredAt, createdAt, actorId, personId, companyId, dealId, title, body, data, externalId, conversationId)
     VALUES (${e.id ?? uuidv7(now)}, ${e.kind}, ${e.occurredAt ?? now}, ${now},
       ${e.actorId !== undefined ? e.actorId : actorId(ctx.principal)},
       ${e.personId ?? null}, ${e.companyId ?? null}, ${e.dealId ?? null},
-      ${e.title ?? null}, ${e.body ?? null}, ${e.data === undefined ? null : JSON.stringify(e.data)}, ${e.externalId ?? null})`;
+      ${e.title ?? null}, ${e.body ?? null}, ${e.data === undefined ? null : JSON.stringify(e.data)}, ${e.externalId ?? null},
+      ${e.conversationId ?? null})`;
 }
 
 /** An audit row for a workspace change, for example `audit.user_role_changed`. It has no record link. */

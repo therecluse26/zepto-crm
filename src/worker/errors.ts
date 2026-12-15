@@ -9,6 +9,7 @@ export type ErrorCode =
   | "rate_limited"
   | "write_budget_reached"
   | "access_not_configured"
+  | "email_not_sent"
   | "bad_origin"
   | "internal";
 

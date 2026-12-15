@@ -1,4 +1,18 @@
-import type { Clock, Database, Files, HttpClient, InboundMail, JobQueue, Meter, StoredFile } from "./ports";
+import { MAIL_SEND_TIMEOUT_MS } from "../../shared/config";
+import { threadingHeaders } from "./mail";
+import {
+  MailSendError,
+  type Clock,
+  type Database,
+  type Files,
+  type HttpClient,
+  type InboundMail,
+  type JobQueue,
+  type MailErrorKind,
+  type MailSender,
+  type Meter,
+  type StoredFile,
+} from "./ports";
 import type { Sql } from "./sql";
 
 /**
@@ -94,6 +108,73 @@ export function inboundMail(message: ForwardableEmailMessage): InboundMail {
     rawSize: message.rawSize,
     reject: (reason) => {
       message.setReject(reason);
+    },
+  };
+}
+
+/**
+ * Error codes of the `send_email` binding. Source:
+ * https://developers.cloudflare.com/email-service/api/send-emails/workers-api/#error-codes
+ * A code that is not in the list is `rejected`.
+ */
+const SEND_EMAIL_KINDS: Record<string, MailErrorKind> = {
+  E_DAILY_LIMIT_EXCEEDED: "quota",
+  E_INTERNAL_SERVER_ERROR: "temporary",
+  E_RECIPIENT_PLAN_RESTRICTED: "config",
+  E_SENDER_NOT_VERIFIED: "config",
+  E_ACCOUNT_SUSPENDED: "config",
+  E_RECIPIENT_NOT_ALLOWED: "config",
+};
+
+/**
+ * Cloudflare Email Sending through a `send_email` binding. Sending to any recipient needs Workers Paid.
+ * On the free plan the binding throws `E_RECIPIENT_PLAN_RESTRICTED`, which is a `config` error.
+ */
+/** The promise, or an error without a code after `ms`. A send without a result has the kind `unknown`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms / 1000} seconds`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
+export function cloudflareMailSender(binding: SendEmail): MailSender {
+  return {
+    provider: "cloudflare",
+    enabled: true,
+    threading: true,
+    async send(mail) {
+      const headers = threadingHeaders(mail);
+      try {
+        const result = await withTimeout(
+          binding.send({
+            from: mail.from,
+            to: mail.to,
+            ...(mail.cc.length > 0 ? { cc: mail.cc } : {}),
+            ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
+            subject: mail.subject,
+            text: mail.text,
+            ...(Object.keys(headers).length > 0 ? { headers } : {}),
+          }),
+          MAIL_SEND_TIMEOUT_MS,
+        );
+        return { providerId: result.messageId };
+      } catch (err) {
+        const code = (err as { code?: unknown } | null)?.code;
+        const message = err instanceof Error ? err.message.replace(/\s+/g, " ").slice(0, 300) : "no reason";
+        // Without a code, the error can come after the send. Nobody knows if the email went out.
+        if (typeof code !== "string") {
+          throw new MailSendError("unknown", `Cloudflare Email Sending failed: ${message}`);
+        }
+        throw new MailSendError(
+          SEND_EMAIL_KINDS[code] ?? "rejected",
+          `Cloudflare Email Sending refused the email (${code}): ${message}`,
+          code,
+        );
+      }
     },
   };
 }

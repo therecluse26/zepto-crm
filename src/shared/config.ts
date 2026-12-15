@@ -29,6 +29,24 @@ export const EMAIL_HTML_MAX = 60_000;
 /** One email is put on the timeline of this number of people at most. */
 export const EMAIL_MAX_PEOPLE = 5;
 
+/** The inbox accepts this number of emails in one UTC day. `INBOX_DAILY_CAP` changes it. */
+export const INBOX_DAILY_CAP = 500;
+/** The inbox list shows this number of characters of the last message. */
+export const INBOX_PREVIEW_MAX = 200;
+/** A conversation page shows this number of the newest messages. */
+export const CONVERSATION_MESSAGES_MAX = 200;
+/** A reply has this number of characters at most, without the quote of the last message. */
+export const REPLY_TEXT_MAX = 20_000;
+/** A reply goes to the contact and to this number of Cc addresses at most. */
+export const REPLY_CC_MAX = 5;
+/**
+ * The longest wait for an email provider. After it, the send has the result `unknown`. It is shorter than
+ * `REPLY_SEND_WINDOW_MS`, so a reply request always ends inside that window.
+ */
+export const MAIL_SEND_TIMEOUT_MS = 45_000;
+/** A reply that is still `sending` after this time had no result: its request has ended. See D-143. */
+export const REPLY_SEND_WINDOW_MS = 60_000;
+
 /**
  * Prefix of the HTTP headers of outbound webhooks, for example `X-CRM-Signature`.
  * Receivers read these headers. Change the prefix only before the first webhook is in use.

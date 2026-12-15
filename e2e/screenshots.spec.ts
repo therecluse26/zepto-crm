@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { APP_URL, CLOSED_URL } from "../playwright.config";
-import { appReady, rawEmail, sendEmail, shot, THEMES, useTheme } from "./support";
+import { appReady, INBOX_ADDRESS, rawEmail, sendEmail, shot, THEMES, useTheme } from "./support";
 
 /**
  * Makes the data that the integration screens show. Each step does nothing when the data is there,
@@ -56,6 +56,22 @@ async function integrationData(request: APIRequestContext): Promise<string> {
     });
   }
   return person.id;
+}
+
+/** Two customer conversations for the inbox screens. A repeated message is a duplicate and changes nothing. */
+async function inboxData(request: APIRequestContext): Promise<void> {
+  const mails = [
+    ["Lena Park <lena@harbor.example>", "Question about the team plan", "shot-inbox-1@harbor.example",
+      "Hello,\n\nWe are a team of 25. Is there a discount for a yearly plan?\n\nThanks,\nLena"],
+    ["Omar Haddad <omar@quarry.example>", "Invoice for November", "shot-inbox-2@quarry.example",
+      "Hi,\n\nCan you send the invoice for November again? I cannot find it.\n\nOmar"],
+  ] as const; // prettier-ignore
+  for (const [from, subject, id, text] of mails) {
+    const raw = [`From: ${from}`, `To: ${INBOX_ADDRESS}`, `Subject: ${subject}`, `Message-ID: <${id}>`,
+      "Content-Type: text/plain; charset=utf-8", "", text, ""].join("\r\n"); // prettier-ignore
+    const address = /<(.+)>/.exec(from)?.[1] ?? "";
+    await sendEmail(request, APP_URL, raw, { from: address, to: INBOX_ADDRESS });
+  }
 }
 
 /** Opens the first record of a list page. */
@@ -125,6 +141,20 @@ for (const theme of THEMES) {
         await shot(page, info.project.name, name, theme);
       });
     }
+
+    test("inbox", async ({ page, request }, info) => {
+      await inboxData(request);
+      await page.goto("/inbox");
+      await appReady(page);
+      await page.getByRole("list", { name: "Conversations" }).getByRole("link").first().waitFor();
+      await shot(page, info.project.name, "inbox", theme);
+      await page
+        .getByRole("list", { name: "Conversations" })
+        .getByRole("link", { name: /Lena Park/ })
+        .click();
+      await page.getByRole("list", { name: "Messages" }).getByRole("listitem").first().waitFor();
+      await shot(page, info.project.name, "inbox-conversation", theme);
+    });
 
     test("tasks", async ({ page }, info) => {
       await page.goto("/tasks?who=all");
@@ -259,6 +289,10 @@ for (const theme of THEMES) {
       await page.goto("/settings/email");
       await page.getByRole("heading", { name: "Setup" }).waitFor();
       await shot(page, info.project.name, "settings-email", theme);
+      await page
+        .getByRole("heading", { name: "Inbox" })
+        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await shot(page, info.project.name, "settings-email-inbox", theme);
 
       await page.goto("/settings/lead-forms");
       await page.getByRole("list", { name: "Lead forms" }).waitFor();

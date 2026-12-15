@@ -83,8 +83,26 @@ Source: <https://developers.cloudflare.com/email-service/platform/limits/> and
 | Routing rules per domain      | 200                       |
 | CPU time of the email handler | the Workers limit (10 ms) |
 
-The domain of the inbound address must use Cloudflare DNS. Sending email is not available on the free plan
-and this product does not send email.
+The domain of the inbound address must use Cloudflare DNS. The inbox needs **subaddressing** switched on in
+the Email Routing settings, for the reply addresses `inbox+<token>@…`. Subaddressing has no cost.
+
+### Email (outbound, optional)
+
+The CRM sends an email only when a member replies in the inbox. An admin selects one provider. Without a
+provider, the CRM sends nothing and the member replies from a mail program (D-144).
+
+Read on 2026-12-14 from <https://resend.com/pricing>, <https://www.brevo.com/pricing/> and
+<https://developers.cloudflare.com/email-service/platform/pricing/>.
+
+| Provider                 | Free plan                              | Notes                                                      |
+| ------------------------ | -------------------------------------- | ---------------------------------------------------------- |
+| Resend                   | 100 emails a day, 3,000 a month        | Needs a verified sending domain.                           |
+| Brevo                    | 300 emails a day                       | Needs a verified sending domain. No threading headers.     |
+| Cloudflare Email Sending | none: any recipient needs Workers Paid | Workers Paid includes 3,000 a month, then $0.35 for 1,000. |
+
+- Each reply is one subrequest to the provider. The free plan of Workers allows 50 for each request.
+- Above the limit of the provider, the reply fails with `email_not_sent` and the kind `quota`. The draft
+  stays in the reply box.
 
 ### R2 (optional, off by default)
 
@@ -272,6 +290,36 @@ tables has no effect on these numbers: each lookup uses an index.
 - The CPU time of the email handler is **not measured**. The handler reads 256 KB at most and parses the
   message with `postal-mime`. Local `wrangler dev` has no CPU limit. If real email passes 10 ms on the
   free plan, lower `EMAIL_MAX_BYTES` in `src/shared/config.ts`.
+
+### Email inbox
+
+Measured on 2026-12-14 on local D1 with a temporary test, after the fixes of the review. Each lookup uses
+an index.
+
+| Action                                                | Rows read | Rows written |
+| ----------------------------------------------------- | --------- | ------------ |
+| Customer email: new conversation                      | 10        | 9            |
+| Customer email: answer in a conversation              | 12        | 8            |
+| Customer email: the same message a second time        | 1         | 0            |
+| Automatic mail, or mail from the inbox address itself | 0         | 0            |
+| Inbox page: 30 conversations                          | 30        | 0            |
+| Conversation page: one message                        | 2         | 0            |
+| Mark as read                                          | 3         | 1            |
+| Close                                                 | 3         | 2            |
+| Link a person (one message)                           | 7         | 4            |
+| Reply from the CRM                                    | 7         | 8            |
+| The same reply a second time (same ID)                | 4         | 0            |
+| Reply refused by the provider                         | 8         | 6            |
+| Delete an inbox email from a timeline                 | 7         | 5            |
+
+- The daily counter writes 1 row for each customer email. It is included above. A copy of a known message
+  with a `Message-ID` uses no place below the cap. A copy without one uses one place and writes 1 row.
+- A reply writes its row before it sends (D-143). A refused reply therefore writes the row and removes it.
+- The cap `INBOX_DAILY_CAP` (default 500) limits customer email to about 4,500 rows written in one day:
+  4.5% of the daily limit.
+- A reply also uses the quota of the email provider. See "Email (outbound, optional)".
+- The CPU time of the inbox handler is **not measured**. It reads the message in the same way as email
+  logging.
 
 ### API tokens, REST API and MCP server
 

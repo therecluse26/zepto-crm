@@ -1,8 +1,10 @@
+import type { EmailAddress } from "../../shared/types";
 import type { Sql } from "./sql";
 
 /**
  * Ports: the small interfaces between the business logic and the platform.
- * Only `cloudflare.ts` implements them with Cloudflare bindings.
+ * Only `cloudflare.ts` implements them with Cloudflare bindings. `mail.ts` implements `MailSender` for
+ * email providers outside Cloudflare.
  */
 
 /** Counts of rows that the database read and wrote since this object was made. */
@@ -78,4 +80,63 @@ export interface Clock {
 /** HTTP client for outbound webhooks. A port, so that tests can record the calls. */
 export interface HttpClient {
   fetch(url: string, init: RequestInit): Promise<Response>;
+}
+
+/** The email providers that have an adapter. See docs/plans/email-inbox.md. */
+export const MAIL_PROVIDERS = ["resend", "brevo", "cloudflare"] as const;
+export type MailProvider = (typeof MAIL_PROVIDERS)[number];
+
+/** An outbound email, without the types of a provider. */
+export interface OutboundMail {
+  from: EmailAddress;
+  to: EmailAddress[];
+  cc: EmailAddress[];
+  replyTo?: EmailAddress;
+  subject: string;
+  /** Plain text. An adapter that needs HTML makes it from this text. */
+  text: string;
+  /** `Message-ID` values, with the angle brackets. Sent only by an adapter with `threading`. */
+  inReplyTo?: string;
+  references?: string[];
+  /** The same key on a second call sends no second email, if the provider supports it. */
+  idempotencyKey: string;
+}
+
+export interface MailSent {
+  /** The ID that the provider gives the message. It finds the message in the logs of the provider. */
+  providerId: string;
+}
+
+/** Sends email through one provider. A test replaces it with a fake that records the messages. */
+export interface MailSender {
+  /** Null when no provider is configured. */
+  readonly provider: MailProvider | null;
+  readonly enabled: boolean;
+  /** True when the provider sends `In-Reply-To` and `References`. */
+  readonly threading: boolean;
+  /** Throws `MailSendError` when the provider does not accept the message. */
+  send(mail: OutboundMail): Promise<MailSent>;
+}
+
+/**
+ * - `rejected`: the provider refused this message. The same message fails again.
+ * - `quota`: the daily or monthly limit of the provider is used up.
+ * - `temporary`: the provider failed and did not send. The same message can work later.
+ * - `config`: the API key, the sending domain or the plan is wrong. An admin must change it.
+ * - `unknown`: nobody knows if the provider sent the message, for example after a broken connection.
+ *   A second send can give the customer two copies.
+ */
+export type MailErrorKind = "rejected" | "quota" | "temporary" | "config" | "unknown";
+
+/** The one error type of every adapter. The message never contains the API key. */
+export class MailSendError extends Error {
+  constructor(
+    readonly kind: MailErrorKind,
+    message: string,
+    /** The error code or name of the provider, for the logs. */
+    readonly code: string | null = null,
+  ) {
+    super(message);
+    this.name = "MailSendError";
+  }
 }

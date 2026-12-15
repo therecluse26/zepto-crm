@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   "views.write",
   "search",
   "dashboard.read",
+  "email.send",
   "tokens.self",
   "config.write",
   "users.manage",
@@ -53,6 +54,8 @@ export function can(principal: Principal, permission: Permission): boolean {
   if (principal.kind === "system") return true;
   if (principal.user.status !== "active") return false;
   if (principal.scope === "read" && !READ_ONLY.has(permission)) return false;
+  // Email goes to people outside the team. Only a member in the browser sends it, never an API token.
+  if (permission === "email.send" && principal.via === "token") return false;
   if (ADMIN_ONLY.has(permission)) return principal.user.role === "admin";
   return true;
 }
