@@ -578,7 +578,7 @@ Deletes a note, a call, a meeting or an email from the timeline.
 
 ### `GET /tasks`
 
-Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId` and a record limit the list.
+Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId`, a record and `dueBefore` limit the list.
 
 - Permission: `tasks.read` (admin, member; also a `read` token)
 - Success status: 200
@@ -591,6 +591,7 @@ Query parameters:
 | `ownerId` | string | no |  |
 | `entity` | `"person"` or `"company"` or `"deal"` | no |  |
 | `recordId` | string | no |  |
+| `dueBefore` | string | no |  |
 | `cursor` | string, 600 characters at most | no |  |
 | `limit` | integer, 1 to 100 | no | Default: `50`. |
 

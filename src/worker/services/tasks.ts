@@ -10,7 +10,7 @@ import { and, ident, sql, type Sql } from "../platform/sql";
 import { ENTITY_TABLE, existsQuery, invalidField, updateStatement } from "./records/common";
 import { emit } from "./events";
 import { defineService } from "./service";
-import { zCursor, zId, zLimit, zOptDate, zOptText, zText } from "./zod";
+import { isCalendarDate, zCursor, zId, zLimit, zOptDate, zOptText, zText } from "./zod";
 
 const SELECT = sql`t.id, t.title, t.notes, t.dueDate, t.doneAt, t.ownerId, t.entity, t.recordId, t.createdBy, t.createdAt,
   t.updatedAt, CASE t.entity
@@ -44,13 +44,15 @@ const NO_DATE = "9999-12-31";
 export const listTasks = defineService({
   name: "tasks.list",
   summary:
-    "Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId` and a record limit the list.",
+    "Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId`, a record and `dueBefore` limit the list.",
   permission: "tasks.read",
   input: z.object({
     status: z.enum(["open", "done"]).default("open"),
     ownerId: zId.optional(),
     entity: z.enum(ENTITIES).optional(),
     recordId: zId.optional(),
+    /** Only tasks due before this date, for example today's date for the overdue tasks. A task without a due date is left out. */
+    dueBefore: z.string().refine(isCalendarDate, "Must be a date in the form YYYY-MM-DD").optional(),
     cursor: zCursor,
     limit: zLimit,
   }),
@@ -60,6 +62,7 @@ export const listTasks = defineService({
     if (input.entity && input.recordId) {
       conditions.push(sql`t.recordId = ${input.recordId} AND t.entity = ${input.entity}`);
     }
+    if (input.dueBefore) conditions.push(sql`t.dueDate < ${input.dueBefore}`);
     let rows: Record<string, unknown>[];
     let next: (row: Record<string, unknown>) => unknown;
     if (input.status === "open") {
