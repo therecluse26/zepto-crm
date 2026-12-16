@@ -711,8 +711,7 @@ function planDeals(refs: Refs, rows: RowIn[], firstRow: number, found: Record<st
       if (name === "") throw new RowError("The row has no name.");
       if (name.length > 200) throw new RowError("The name is too long. The limit is 200 characters.");
       const valueText = cell(row.cells, "value");
-      // Text without a digit is not an amount. `parseMoney` reads it as an empty input.
-      const value = valueText !== "" && !/\d/.test(valueText) ? null : parseMoney(valueText, refs.currency);
+      const value = parseMoney(valueText, refs.currency);
       if (value === null || !Number.isSafeInteger(value))
         throw new RowError(`Value: “${valueText}” is not an amount.`);
       const stageText = cell(row.cells, "stage");
