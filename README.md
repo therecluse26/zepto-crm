@@ -276,13 +276,14 @@ pnpm dev           # builds the web app and starts wrangler dev on http://localh
 The local sign-in bypass works only when three things are true: `ENVIRONMENT` is `development`,
 `DEV_AUTH_BYPASS` is `true`, and the address is `localhost`. It cannot work on a deployed Worker.
 
-| Command             | What it does                                                 |
-| ------------------- | ------------------------------------------------------------ |
-| `pnpm check`        | Type check, ESLint, Prettier, API reference check, Vitest    |
-| `pnpm e2e`          | Playwright tests against `wrangler dev`                      |
-| `pnpm screenshots`  | Screenshots of each main screen into `artifacts/screenshots` |
-| `pnpm seed --large` | Demo data plus 50,000 people, to measure costs               |
-| `pnpm docs:api`     | Writes `docs/api-reference.md` again                         |
+| Command               | What it does                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `pnpm check`          | Type check, ESLint, Prettier, API reference check, Vitest    |
+| `pnpm e2e`            | Playwright tests against `wrangler dev`                      |
+| `pnpm screenshots`    | Screenshots of each main screen into `artifacts/screenshots` |
+| `pnpm seed --large`   | Demo data plus 50,000 people, to measure costs               |
+| `pnpm seed --dry-run` | Prints what the seed adds, and changes no database           |
+| `pnpm docs:api`       | Writes `docs/api-reference.md` again                         |
 
 ## What is not verified
 
