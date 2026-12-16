@@ -296,8 +296,11 @@ function companyOf(refs: Refs, cells: Cells, ownerId: string | null): string | n
   return id;
 }
 
-function union(a: string[], b: string[]): string[] {
-  return [...a, ...b.filter((value) => !a.includes(value))];
+/** Adds the tags of a row to a record that exists. Returns the tags that the record did not have. */
+function addTags(record: { tagIds: string[] }, tagIds: string[]): string[] {
+  const added = tagIds.filter((id) => !record.tagIds.includes(id));
+  record.tagIds = [...record.tagIds, ...added];
+  return added;
 }
 
 // --- the plan of one batch ------------------------------------------------------------------------------
@@ -484,8 +487,7 @@ function planPeople(refs: Refs, rows: RowIn[], firstRow: number, found: Record<s
         match.companyId = companyOf(refs, row.cells, match.ownerId) ?? match.companyId;
         match.ownerId = owner ?? match.ownerId;
         match.custom = mergeCustom(match.custom, custom);
-        const added = tagIds.filter((id) => !match.tagIds.includes(id));
-        match.tagIds = union(match.tagIds, tagIds);
+        const added = addTags(match, tagIds);
         if (JSON.stringify(match) === before) {
           return {
             row: line,
@@ -623,8 +625,7 @@ function planCompanies(
         match.address = address ?? match.address;
         match.ownerId = owner ?? match.ownerId;
         match.custom = mergeCustom(match.custom, custom);
-        const added = tagIds.filter((id) => !match.tagIds.includes(id));
-        match.tagIds = union(match.tagIds, tagIds);
+        const added = addTags(match, tagIds);
         if (JSON.stringify(match) === before) {
           return {
             row: line,
