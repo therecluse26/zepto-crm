@@ -1,10 +1,12 @@
 import * as boot from "../services/bootstrap";
 import * as companies from "../services/companies";
+import * as conversations from "../services/conversations";
 import * as deals from "../services/deals";
 import * as exports from "../services/export";
 import * as fields from "../services/fields";
 import * as hooks from "../services/hooks";
 import * as imports from "../services/imports";
+import * as inboxAddresses from "../services/inbox-addresses";
 import * as leads from "../services/leads";
 import * as merge from "../services/merge";
 import * as people from "../services/people";
@@ -129,6 +131,18 @@ export const apiRoutes: RouteDef[] = [
 
   { group: "Email", method: "GET", path: "/emails/unmatched", service: timeline.listUnmatchedEmails },
   { group: "Email", method: "POST", path: "/emails/:id/link", service: timeline.linkEmail },
+
+  { group: "Inbox", method: "PATCH", path: "/inbox/addresses", service: inboxAddresses.updateInboxAddresses },
+  { group: "Inbox", method: "GET", path: "/conversations", service: conversations.listConversations },
+  { group: "Inbox", method: "GET", path: "/conversations/:id", service: conversations.getConversation },
+  { group: "Inbox", method: "PATCH", path: "/conversations/:id", service: conversations.updateConversation },
+  {
+    group: "Inbox",
+    method: "POST",
+    path: "/conversations/:id/replies",
+    service: conversations.replyToConversation,
+    created: true,
+  },
 
   { group: "Webhooks", method: "GET", path: "/webhooks", service: webhooks.listWebhooks },
   { group: "Webhooks", method: "POST", path: "/webhooks", service: webhooks.createWebhook, created: true },

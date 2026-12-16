@@ -50,6 +50,7 @@ An error has this body: `{ "error": { "code": "…", "message": "…", "details"
 | 422 | `validation_failed` | The input is not valid. `details` lists each field. |
 | 422 | `too_many_rows` | The sort needs a narrower filter. The message tells what to add. |
 | 429 | `write_budget_reached` | The database reached a daily limit of the Cloudflare plan. The limit resets at 00:00 UTC. |
+| 422, 429, 502, 503 | `email_not_sent` | The email provider did not send a reply. `details.kind` is `rejected`, `quota`, `temporary`, `config` or `unknown`; with `unknown` the email was possibly sent. |
 | 500 | `internal` | The Worker failed. The body has no details. |
 | 503 | `access_not_configured` | Cloudflare Access is not set up. The Worker serves no data. |
 
@@ -83,6 +84,7 @@ A list route accepts a `filter`. In a query string, the filter is JSON text that
 - [API tokens](#api-tokens)
 - [Dashboard](#dashboard)
 - [Email](#email)
+- [Inbox](#inbox)
 - [Webhooks](#webhooks)
 - [Inbound webhooks](#inbound-webhooks)
 - [Lead forms](#lead-forms)
@@ -576,7 +578,7 @@ Deletes a note, a call, a meeting or an email from the timeline.
 
 ### `GET /tasks`
 
-Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId` and a record limit the list.
+Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId`, a record and `dueBefore` limit the list.
 
 - Permission: `tasks.read` (admin, member; also a `read` token)
 - Success status: 200
@@ -589,6 +591,7 @@ Query parameters:
 | `ownerId` | string | no |  |
 | `entity` | `"person"` or `"company"` or `"deal"` | no |  |
 | `recordId` | string | no |  |
+| `dueBefore` | string | no |  |
 | `cursor` | string, 600 characters at most | no |  |
 | `limit` | integer, 1 to 100 | no | Default: `50`. |
 
@@ -984,6 +987,76 @@ JSON body:
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `personId` | string | yes |  |
+
+## Inbox
+
+### `PATCH /inbox/addresses`
+
+Sets the addresses that the shared inbox receives and the address that replies come from. An empty list goes back to the INBOX_ADDRESS secret. Each address needs an Email Routing rule to this Worker.
+
+- Permission: `config.write` (admin)
+- Success status: 200
+
+JSON body:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `addresses` | list of string, 254 characters at most, 10 at most | yes |  |
+| `replyFrom` | string, 254 characters at most | no |  |
+
+### `GET /conversations`
+
+Lists the conversations of the shared inbox with one status, newest message first. `assigneeId` is a user ID or `none`.
+
+- Permission: `records.read` (admin, member; also a `read` token)
+- Success status: 200
+
+Query parameters:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"open"` or `"closed"` | no | Default: `"open"`. |
+| `assigneeId` | string or `"none"` | no |  |
+| `cursor` | string, 600 characters at most | no |  |
+| `limit` | integer, 1 to 100 | no | Default: `50`. |
+
+### `GET /conversations/:id`
+
+Returns one conversation with its newest 200 messages, oldest first. It does not mark it as read.
+
+- Permission: `records.read` (admin, member; also a `read` token)
+- Success status: 200
+
+### `PATCH /conversations/:id`
+
+Changes the status, the assigned member, the read flag or the person of a conversation. A new person also gets the emails of the conversation that have no person.
+
+- Permission: `records.write` (admin, member)
+- Success status: 200
+
+JSON body:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"open"` or `"closed"` | no |  |
+| `assigneeId` | string or null | no |  |
+| `unread` | boolean | no |  |
+| `personId` | string | no |  |
+
+### `POST /conversations/:id/replies`
+
+Sends a reply to the contact of a conversation through the email provider, and adds it to the conversation. Only a signed-in member can send; an API token cannot. The same `id` a second time sends nothing.
+
+- Permission: `email.send` (admin, member; not with an API token)
+- Success status: 201
+
+JSON body:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `messageId` | string | no |  |
+| `text` | string, 20000 characters at most | yes |  |
+| `cc` | list of string, 254 characters at most, 5 at most | no | Default: `[]`. |
 
 ## Webhooks
 

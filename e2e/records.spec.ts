@@ -190,6 +190,30 @@ test("a deleted task can be undone, and is deleted when the message goes away", 
   await expect(task).toBeHidden();
 });
 
+test("a group of tasks can be closed, and stays closed after a reload", async ({ page }) => {
+  const title = `Group check ${stamp}`;
+  await page.goto("/tasks");
+  await appReady(page);
+  await page.getByRole("textbox", { name: "New task", exact: true }).fill(title);
+  await page.keyboard.press("Enter");
+  const task = page.getByRole("checkbox", { name: `Done: ${title}` });
+  await expect(task).toBeVisible();
+
+  const group = page.getByRole("button", { name: /^No due date/ });
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(task).toBeHidden();
+
+  await page.reload();
+  await appReady(page);
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(task).toBeHidden();
+
+  await group.click();
+  await expect(task).toBeVisible();
+});
+
 test("the keyboard moves through a table and the command palette", async ({ page }) => {
   await page.goto("/companies");
   await appReady(page);
@@ -203,6 +227,11 @@ test("the keyboard moves through a table and the command palette", async ({ page
   await page.keyboard.press("g");
   await page.keyboard.press("t");
   await expect(page).toHaveURL(/\/tasks$/);
+
+  // "g m" opens the inbox. The record page uses "e" alone, so the inbox has another key.
+  await page.keyboard.press("g");
+  await page.keyboard.press("m");
+  await expect(page).toHaveURL(/\/inbox$/);
 
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox").fill("go to deals");

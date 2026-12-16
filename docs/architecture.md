@@ -32,7 +32,7 @@ emails.
         |                           +----------------+----------------------+-------------------+          |
         |                                         services  (permission check, input schema, logic)        |
         |                                                |                                                 |
-        |   one Cloudflare Worker                 ports: Database, Clock, Http, Files                      |
+        |   one Cloudflare Worker                 ports: Database, Clock, Http, Files, MailSender          |
         +------------------------------------------------+-------------------------------------------------+
                                                          |
                                                  D1 database (SQLite)              Cron Trigger, each 5 minutes
@@ -41,13 +41,13 @@ emails.
 There is one Worker, one D1 database and one Cron Trigger. There is no Queue, no Durable Object, no KV
 namespace and no R2 bucket.
 
-| Part               | What it does                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Static assets      | The built React app in `dist/client`. Cloudflare serves these files without a Worker run, so they cost no request. |
-| Worker `fetch`     | A Hono app. It runs only for `/api/*` and `/ext/*` (`run_worker_first` in `wrangler.jsonc`).                       |
-| Worker `scheduled` | Runs each 5 minutes. It sends webhook deliveries that failed before, and it fills the table for the dashboard.     |
-| Worker `email`     | Receives email from Cloudflare Email Routing and puts it on the timeline of the people in it.                      |
-| D1                 | All data. Full-text search uses FTS5 tables in the same database.                                                  |
+| Part               | What it does                                                                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static assets      | The built React app in `dist/client`. Cloudflare serves these files without a Worker run, so they cost no request.                                   |
+| Worker `fetch`     | A Hono app. It runs only for `/api/*` and `/ext/*` (`run_worker_first` in `wrangler.jsonc`).                                                         |
+| Worker `scheduled` | Runs each 5 minutes. It sends webhook deliveries that failed before, and it fills the table for the dashboard.                                       |
+| Worker `email`     | Receives email from Cloudflare Email Routing. Mail to the inbox address goes to a conversation; other mail goes on the timeline of the people in it. |
+| D1                 | All data. Full-text search uses FTS5 tables in the same database.                                                                                    |
 
 ## Folders
 
@@ -124,8 +124,12 @@ permission to the roles that have it. The first user who signs in becomes an adm
 
 ## Ports
 
-`src/worker/platform/ports.ts` defines small interfaces: `Database`, `Clock`, `Http`, `Files` and
-`JobQueue`. Only `src/worker/platform/cloudflare.ts` and `src/worker/index.ts` use Cloudflare bindings.
+`src/worker/platform/ports.ts` defines small interfaces: `Database`, `Clock`, `Http`, `Files`,
+`JobQueue` and `MailSender`. Only `src/worker/platform/cloudflare.ts` and `src/worker/index.ts` use
+Cloudflare bindings. `src/worker/platform/mail.ts` has the `MailSender` adapters for Resend and Brevo;
+they use the `Http` port. `cloudflareMailSender` in `cloudflare.ts` uses the optional `send_email` binding.
+`MAIL_PROVIDER` selects one adapter. Without it, `disabledMailSender` refuses each send. The inbox
+replies through this port only (D-135).
 Tests replace the clock and outbound HTTP with fakes. A move to another host needs new adapters, not new
 services.
 
@@ -144,6 +148,7 @@ the ID of a new record, so a repeated create request makes no duplicate.
 | Pipelines    | `pipelines`, `stages`                                                           |
 | Structure    | `field_defs`, `tags`, `record_tags`, `saved_views`, `settings`                  |
 | History      | `activity` (the timeline and the audit log in one table), `tasks`               |
+| Inbox        | `conversations`; each message is an `email` row in `activity`                   |
 | Team         | `users`, `api_tokens`                                                           |
 | Integrations | `webhooks_out`, `webhook_retries`, `inbound_hooks`, `lead_forms`                |
 | Bulk work    | `imports`, `stats_daily`                                                        |
@@ -155,6 +160,8 @@ the ID of a new record, so a repeated create request makes no duplicate.
 - Custom field values live in one JSON column of the record, so a record stays one row.
 - The `activity` table has a link to a person, a company and a deal. One entry can show on three
   timelines without a copy.
+- A message of the inbox has `activity.conversationId`. With a person, it also shows on the timeline of
+  that person. A reply finds its conversation by the token in `inbox+<token>@…` (D-139).
 - The audit log is the same table. Each change of the settings adds a row with a kind that starts with
   `audit.`. An admin reads all rows in **Settings → Audit log** (`GET /api/audit`).
 

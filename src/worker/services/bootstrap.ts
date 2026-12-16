@@ -4,6 +4,7 @@ import type { Bootstrap, Tag, UserRef, Workspace } from "../../shared/types";
 import { forbidden } from "../errors";
 import type { Database } from "../platform/ports";
 import { sql } from "../platform/sql";
+import { inboxAddressesQuery, resolveInbox } from "./inbox-addresses";
 import { assemblePipelines, pipelineQueries } from "./pipelines";
 import { fieldFromRow, parseJson } from "./records/custom";
 import { defineService } from "./service";
@@ -25,7 +26,7 @@ export const bootstrap = defineService({
   run: async (ctx): Promise<Bootstrap> => {
     if (ctx.principal.kind !== "user") throw forbidden();
     const { user, via, scope } = ctx.principal;
-    const [users, pipelines, stages, fields, tags, workspace, views] = await ctx.db.batch([
+    const [users, pipelines, stages, fields, tags, workspace, views, inbox] = await ctx.db.batch([
       sql`SELECT id, email, name, role, status FROM users ORDER BY name, id`,
       ...pipelineQueries(),
       sql`SELECT id, entity, label, type, options, position, archivedAt FROM field_defs
@@ -33,7 +34,9 @@ export const bootstrap = defineService({
       sql`SELECT id, name, color FROM tags ORDER BY name, id`,
       sql`SELECT value FROM settings WHERE key = 'workspace'`,
       viewsQuery(user.id),
+      inboxAddressesQuery(),
     ]);
+    const settings = resolveInbox(ctx.config, inbox?.rows[0]?.value);
     return {
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
       via,
@@ -45,6 +48,7 @@ export const bootstrap = defineService({
       fields: (fields?.rows ?? []).map(fieldFromRow),
       tags: (tags?.rows ?? []) as unknown as Tag[],
       views: (views?.rows ?? []).map(viewFromRow),
+      inbox: { ...settings, address: settings.replyFrom, sending: ctx.mail.enabled },
     };
   },
 });

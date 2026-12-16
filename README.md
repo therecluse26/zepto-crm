@@ -19,6 +19,7 @@ server, no seat limit, no record cap and no feature gate. On the Cloudflare free
 - **Merge** of two duplicates. The timeline of both stays.
 - **A dashboard**: open pipeline, won deals, activity for each member.
 - **Email logging**: put the address of the CRM in Bcc, or forward an email to it.
+- **A shared inbox**: customers write to one address, and members reply from the CRM.
 - **Lead capture**: a form on your website creates a person.
 - **Webhooks**: inbound (with a Cal.com adapter) and outbound (signed).
 - **A REST API and an MCP server**, so scripts and AI assistants can work in the CRM.
@@ -37,6 +38,9 @@ The CRM uses one Cloudflare Worker, one D1 database and one Cron Trigger. All th
 | Database rows read     | 5 million each day     | Lists read one page at a time.                                                                  |
 | Database size          | 500 MB                 | Measured: 50,000 people use about 16 MB. Timeline entries and stored emails use the most space. |
 | CPU time               | 10 ms for each request | Not measurable on a local computer. See "What is not verified".                                 |
+
+Replies from the inbox need an email provider. Resend and Brevo have free plans; without a provider,
+members reply from their own mail program.
 
 Sign-in uses Cloudflare Access on the Zero Trust Free plan. Cloudflare asks for payment details when you
 start Zero Trust, and states that it does not charge them on the free plan.
@@ -81,12 +85,12 @@ the two secrets, the Worker **fails closed**: it serves a setup page and no data
 There are two paths. Use path A if you have a domain in your Cloudflare account. Use path B if you have no
 domain.
 
-|                                                    | Path A: your own domain            | Path B: the `workers.dev` address      |
-| -------------------------------------------------- | ---------------------------------- | -------------------------------------- |
-| Cost                                               | The domain, if you do not have one | Nothing                                |
-| The CRM in the browser                             | Yes                                | Yes                                    |
-| REST API, MCP server, lead forms, inbound webhooks | Yes                                | Not confirmed. See the note in path B. |
-| Inbound email                                      | Yes                                | No. Email Routing needs a domain.      |
+|                                                    | Path A: your own domain            | Path B: the `workers.dev` address |
+| -------------------------------------------------- | ---------------------------------- | --------------------------------- |
+| Cost                                               | The domain, if you do not have one | Nothing                           |
+| The CRM in the browser                             | Yes                                | Yes                               |
+| REST API, MCP server, lead forms, inbound webhooks | Yes                                | No. See the notes in path B.      |
+| Inbound email                                      | Yes                                | No. Email Routing needs a domain. |
 
 ### Path A: your own domain
 
@@ -144,10 +148,27 @@ the Worker shows the setup page.
 4. Do step 4 of path A. The application that Cloudflare made is in **Zero Trust → Access controls →
    Applications**.
 
-Nobody has tested this path with this project. The Cloudflare documentation does not say where this path
-shows the AUD tag; step 4 is the best known place. The documentation also does not confirm a Bypass rule
-for `/ext/*` on a `workers.dev` address. Without that rule, Access stops API clients before they reach
-the Worker.
+This path was tested on 2026-11-22. Know these things:
+
+- Cloudflare can make the team name for you.
+- For a short time after you switch Access on, the sign-in page can show the error "Unable to find your
+  Access application". Wait some minutes and open the CRM again.
+- The switch belongs to the Worker, not to one address. It covers each address of the Worker. That
+  includes a custom domain that you add later.
+- The switch covers `/ext/` too. Access stops API clients before they reach the Worker. An application
+  for `ext/*` needs a hostname in a domain of your account, so a `workers.dev` address cannot have one.
+
+### Open `/ext/` after path B
+
+You need a domain in your Cloudflare account.
+
+1. Open **Workers & Pages**, select the Worker, then **Settings → Domains & Routes**. Add a custom domain,
+   for example `crm.example.com`. The switch of path B covers this address at once.
+2. Do step 3 of path A with this hostname: one application for the path `ext/*` with a **Bypass** policy.
+3. Give API clients the address on the custom domain. The `workers.dev` address keeps `/ext/` closed.
+
+The two secrets do not change. This was tested on 2026-11-23: with no API token, `/ext/api/v1` and
+`/ext/mcp` answer with status 401 from the Worker, and each other path goes to the sign-in page.
 
 ### Optional variables
 
@@ -177,6 +198,60 @@ a customer to it. The CRM puts the email on the timeline of the person with the 
 The CRM accepts email only from the address of an active user. It keeps the text, and it keeps no
 attachment. The page **Settings → Email** in the app shows the rules.
 
+## Set up the inbox (optional)
+
+Customers write to one or more addresses, for example `support@example.com` and `admin@example.com`.
+Each email starts or continues a conversation on the **Inbox** page. A member assigns it, replies and
+closes it.
+
+1. Do steps 1 and 2 of "Set up inbound email". The inbox needs the same domain and Email Routing.
+2. In **Email Routing → Settings**, switch on **Subaddressing**. Replies of customers go to
+   `inbox+<token>@example.com`. Without subaddressing, Email Routing rejects them.
+3. For each inbox address, create a routing rule with the action **Send to a Worker** and the Worker of
+   the CRM. Use a different address from the logging address.
+4. In the app, open **Settings → Email** as an admin. Add each inbox address, without `+`, and mark the
+   address that replies come from. Then select **Save**. The CRM accepts at most 10 addresses.
+
+   Instead, you can add one address as the secret `INBOX_ADDRESS`. It applies only while no address is
+   saved in the app:
+
+   ```sh
+   npx wrangler secret put INBOX_ADDRESS
+   ```
+
+   Use the type **Secret**, not **Text**: the next `wrangler deploy` removes text variables that were
+   added in the dashboard.
+
+   A reply token works at each inbox address. Remove an address only after its routing rule is gone,
+   because customers can still answer to it.
+
+5. Optional: select an email provider, so that members reply from the CRM. Add two more secrets:
+
+   | Provider                 | `MAIL_PROVIDER` | `MAIL_API_KEY`                         | Free plan                       |
+   | ------------------------ | --------------- | -------------------------------------- | ------------------------------- |
+   | Resend                   | `resend`        | An API key with sending access         | 100 emails a day                |
+   | Brevo                    | `brevo`         | An API key from **SMTP & API**         | 300 emails a day                |
+   | Cloudflare Email Sending | `cloudflare`    | not used: add the `send_email` binding | none: it needs **Workers Paid** |
+
+   At Resend or Brevo, verify the domain of the address that replies come from. Check that the new DNS records do not
+   replace the MX records of Email Routing.
+   For Cloudflare, set up the domain for sending in **Email Service**. Then add this to `wrangler.jsonc`
+   and deploy:
+
+   ```jsonc
+   "send_email": [{ "name": "SEND_EMAIL" }],
+   ```
+
+Without a provider, the reply box is a link that opens your mail program. The link puts
+`inbox+<token>@…` in Cc, so your reply also comes into the conversation. An answer of the customer comes
+back only when the customer uses "Reply all". Your reply counts as yours only when your domain passes DMARC, or
+has a DKIM signature; otherwise it shows as a customer message (D-147).
+
+The inbox accepts email from any sender. It accepts 500 emails in one UTC day; set `INBOX_DAILY_CAP` to
+change this. Above the limit, the sender gets a bounce. The inbox never sends an automatic reply, and it
+drops automatic mail such as out-of-office replies and delivery reports.
+**Settings → Email** in the app shows the state of the inbox.
+
 ## Lead forms, webhooks, API tokens
 
 An admin sets these up in the app, below **Settings**. Each page shows the address and the secret to use.
@@ -201,25 +276,31 @@ pnpm dev           # builds the web app and starts wrangler dev on http://localh
 The local sign-in bypass works only when three things are true: `ENVIRONMENT` is `development`,
 `DEV_AUTH_BYPASS` is `true`, and the address is `localhost`. It cannot work on a deployed Worker.
 
-| Command             | What it does                                                 |
-| ------------------- | ------------------------------------------------------------ |
-| `pnpm check`        | Type check, ESLint, Prettier, API reference check, Vitest    |
-| `pnpm e2e`          | Playwright tests against `wrangler dev`                      |
-| `pnpm screenshots`  | Screenshots of each main screen into `artifacts/screenshots` |
-| `pnpm seed --large` | Demo data plus 50,000 people, to measure costs               |
-| `pnpm docs:api`     | Writes `docs/api-reference.md` again                         |
+| Command               | What it does                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `pnpm check`          | Type check, ESLint, Prettier, API reference check, Vitest    |
+| `pnpm e2e`            | Playwright tests against `wrangler dev`                      |
+| `pnpm screenshots`    | Screenshots of each main screen into `artifacts/screenshots` |
+| `pnpm seed --large`   | Demo data plus 50,000 people, to measure costs               |
+| `pnpm seed --dry-run` | Prints what the seed adds, and changes no database           |
+| `pnpm docs:api`       | Writes `docs/api-reference.md` again                         |
 
 ## What is not verified
 
 The deploy from a terminal was tested on a real Cloudflare account on 2026-11-19: the database, the
-migrations, the cron trigger, the `workers.dev` address and the fail-closed setup page. Nobody has tested
-these items yet:
+migrations, the cron trigger, the `workers.dev` address and the fail-closed setup page. Sign-in through
+Cloudflare Access with path B was tested on 2026-11-22. The `ext/*` bypass on a custom domain was tested
+on 2026-11-23. Nobody has tested these items yet:
 
 - The deploy button. The Cloudflare documentation is not clear about a D1 binding
   that has no `database_id`. If the button fails there, run `npx wrangler d1 create crm`, put the ID into
   `wrangler.jsonc` as `database_id`, and push.
-- Sign-in through a real Cloudflare Access application, the `/ext/*` bypass, and the Sign out control.
+- Path A with two normal Access applications, and the Sign out control.
+- The REST API and the MCP server with a real API token on a deployed Worker.
 - Inbound email through real Email Routing, and a real Cal.com webhook.
+- The inbox through real Email Routing with subaddressing, and a real send through each provider. Resend
+  possibly does not accept the threading headers `In-Reply-To` and `References`.
+- The deploy button with a `send_email` binding in `wrangler.jsonc`.
 - CPU time. The free plan allows 10 ms for each request. Local `wrangler dev` has no CPU limit.
 - The row counts that Cloudflare bills. Local D1 reports the same counters, with the same engine.
 

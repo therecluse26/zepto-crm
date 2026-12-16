@@ -6,7 +6,8 @@ import type { Deps } from "../src/worker/deps";
 import { loadConfig, type AppConfig, type AppEnv } from "../src/worker/env";
 import { runJob } from "../src/worker/jobs/run";
 import { d1Database, disabledFiles } from "../src/worker/platform/cloudflare";
-import type { Clock, HttpClient, Job } from "../src/worker/platform/ports";
+import { disabledMailSender } from "../src/worker/platform/mail";
+import type { Clock, HttpClient, InboundMail, Job } from "../src/worker/platform/ports";
 import { sql } from "../src/worker/platform/sql";
 
 export const TEAM = "https://team.cloudflareaccess.com";
@@ -59,6 +60,7 @@ export function testDeps(overrides: Partial<Deps> & { env?: Partial<AppEnv> } = 
     clock: fakeClock(),
     files: disabledFiles,
     http: fakeHttp(),
+    mail: disabledMailSender,
     ...overrides,
   };
 }
@@ -116,6 +118,7 @@ export async function testCtx(who: Role | Principal = "admin", deps: Partial<Dep
     files: base.files,
     clock: (deps.clock as TestCtx["clock"] | undefined) ?? fakeClock(),
     http: (deps.http as TestCtx["http"] | undefined) ?? fakeHttp(),
+    mail: base.mail,
     config: base.config,
     principal,
     queued,
@@ -177,3 +180,28 @@ export async function bulkPeople(
     );
   }
 }
+
+/** An inbound email from raw text. A test reads `rejected` to see the bounce reason. */
+export function inboundMessage(raw: string, to: string): InboundMail & { rejected: string | null } {
+  const text = raw.trim().replace(/\r?\n/g, "\r\n");
+  const bytes = new TextEncoder().encode(text);
+  const headers = new Headers();
+  for (const line of (text.split("\r\n\r\n")[0] ?? "").split("\r\n")) {
+    const at = line.indexOf(":");
+    if (at > 0 && !/^\s/.test(line)) headers.set(line.slice(0, at), line.slice(at + 1).trim());
+  }
+  return {
+    from: "bounce@mail.example",
+    to,
+    headers,
+    raw: new Blob([bytes]).stream() as ReadableStream<Uint8Array>,
+    rawSize: bytes.length,
+    rejected: null,
+    reject(reason) {
+      this.rejected = reason;
+    },
+  };
+}
+
+/** The first header that Email Routing adds to each message: the sender's domain passed DMARC. */
+export const DMARC_PASS = "Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass\n";

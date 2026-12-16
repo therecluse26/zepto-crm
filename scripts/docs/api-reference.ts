@@ -76,9 +76,13 @@ function fieldRows(schema: JsonSchema, skip: ReadonlySet<string>): string[] {
     });
 }
 
-const person = (role: "admin" | "member", scope: "full" | "read"): Principal => ({
+const person = (
+  role: "admin" | "member",
+  scope: "full" | "read",
+  via: "access" | "token" = "token",
+): Principal => ({
   kind: "user",
-  via: "token",
+  via,
   scope,
   user: {
     id: "u",
@@ -93,9 +97,12 @@ const person = (role: "admin" | "member", scope: "full" | "read"): Principal => 
 
 function callers(route: RouteDef): string {
   const permission = route.service.permission;
-  const member = can(person("member", "full"), permission);
+  // The browser first: some permissions (`email.send`) are for a member in the browser only.
+  const member = can(person("member", "full", "access"), permission);
   const read = can(person("admin", "read"), permission);
+  const token = can(person("admin", "full"), permission);
   const who = member ? "admin, member" : "admin";
+  if (!token) return `${who}; not with an API token`;
   return read ? `${who}; also a \`read\` token` : who;
 }
 
@@ -190,6 +197,7 @@ export function apiReference(): string {
     "| 422 | `validation_failed` | The input is not valid. `details` lists each field. |",
     "| 422 | `too_many_rows` | The sort needs a narrower filter. The message tells what to add. |",
     "| 429 | `write_budget_reached` | The database reached a daily limit of the Cloudflare plan. The limit resets at 00:00 UTC. |",
+    "| 422, 429, 502, 503 | `email_not_sent` | The email provider did not send a reply. `details.kind` is `rejected`, `quota`, `temporary`, `config` or `unknown`; with `unknown` the email was possibly sent. |",
     "| 500 | `internal` | The Worker failed. The body has no details. |",
     "| 503 | `access_not_configured` | Cloudflare Access is not set up. The Worker serves no data. |",
     "",

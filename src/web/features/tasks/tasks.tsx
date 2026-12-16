@@ -319,13 +319,15 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
           className="h-7 min-w-0 flex-1 rounded-md bg-surface px-1.5 text-sm ring-2 ring-accent outline-none ring-inset max-md:h-10"
         />
       ) : (
-        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        // On a phone, the record name goes under the title, so the title can use the full width.
+        <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-col max-md:items-start max-md:gap-0 max-md:py-1">
           <button
             type="button"
             disabled={readOnly}
             onClick={() => setEditing(true)}
             className={cn(
               "cursor-text truncate rounded-sm py-1 text-left text-sm",
+              "max-md:line-clamp-2 max-md:max-w-full max-md:py-0 max-md:whitespace-normal",
               // The title comes first. The record name gets the room that stays, and 35% at least.
               withRecord ? "max-w-[65%] shrink-0" : "min-w-0",
               done && "text-subtle line-through",
@@ -336,7 +338,7 @@ export function TaskRow({ task, showRecord = true }: { task: Task; showRecord?: 
           {showRecord && task.entity && task.recordId && (
             <Link
               to={recordPath(task.entity, task.recordId)}
-              className="min-w-0 truncate text-xs text-muted hover:text-fg hover:underline"
+              className="min-w-0 truncate text-xs text-muted hover:text-fg hover:underline max-md:max-w-full"
             >
               {task.recordName ?? "Record"}
             </Link>

@@ -94,6 +94,47 @@ export interface Bootstrap {
   tags: Tag[];
   /** The saved views of the caller and the shared views. */
   views: SavedView[];
+  /** The shared inbox. `address` is the reply-from address, null when the inbox is off. */
+  inbox: InboxSettings & { address: string | null; sending: boolean };
+}
+
+/** The addresses of the shared inbox. See docs/decisions.md D-148. */
+export interface InboxSettings {
+  /** The addresses that the inbox receives, in lowercase and without a `+` part. Empty when the inbox is off. */
+  addresses: string[];
+  /** One of `addresses`: replies come from it. Null when the inbox is off. */
+  replyFrom: string | null;
+  /** `settings`: saved on Settings → Email. `secret`: the `INBOX_ADDRESS` secret. Null when the inbox is off. */
+  source: "settings" | "secret" | null;
+}
+
+/** One conversation of the shared inbox. See docs/plans/email-inbox.md. */
+export interface Conversation {
+  id: string;
+  subject: string;
+  status: "open" | "closed";
+  assigneeId: string | null;
+  personId: string | null;
+  personName: string | null;
+  contactEmail: string;
+  contactName: string;
+  /** True when a customer wrote after the last time a member read the conversation. */
+  unread: boolean;
+  lastMessageAt: number;
+  lastDirection: "in" | "out";
+  preview: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ConversationDetail extends Conversation {
+  /**
+   * `inbox+<token>@…`. A reply from a mail program with this address in Cc goes into the conversation.
+   * Null when no inbox address is configured.
+   */
+  replyAddress: string | null;
+  /** Oldest first. The last 200 messages at most. */
+  messages: TimelineItem[];
 }
 
 interface RecordBase {
@@ -181,6 +222,8 @@ export interface TimelineItem {
   companyName: string | null;
   dealId: string | null;
   dealName: string | null;
+  /** The inbox conversation of an email, or null. */
+  conversationId: string | null;
   title: string | null;
   body: string | null;
   /** True when `body` is cut. Read the entry by ID for the full text. */

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7f8d2879-9784-45ef-b004-283b7263fc87",
+  "id": "4108ca8b-7798-4fb7-996b-4c068dca11f7",
   "prevId": "f0ff7cc0-aff5-4fdc-a452-3738f18a9802",
   "tables": {
     "activity": {
@@ -97,6 +97,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "conversationId": {
+          "name": "conversationId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -149,7 +156,16 @@
             "occurredAt"
           ],
           "isUnique": false,
-          "where": "kind = 'email' AND personId IS NULL AND companyId IS NULL AND dealId IS NULL"
+          "where": "kind = 'email' AND personId IS NULL AND companyId IS NULL AND dealId IS NULL AND conversationId IS NULL"
+        },
+        "activity_conversation": {
+          "name": "activity_conversation",
+          "columns": [
+            "conversationId",
+            "occurredAt"
+          ],
+          "isUnique": false,
+          "where": "conversationId IS NOT NULL"
         }
       },
       "foreignKeys": {},
@@ -344,6 +360,143 @@
           ],
           "isUnique": false,
           "where": "domain IS NOT NULL"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "conversations": {
+      "name": "conversations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'open'"
+        },
+        "assigneeId": {
+          "name": "assigneeId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "personId": {
+          "name": "personId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contactEmail": {
+          "name": "contactEmail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "contactName": {
+          "name": "contactName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "replyToken": {
+          "name": "replyToken",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unread": {
+          "name": "unread",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "lastMessageAt": {
+          "name": "lastMessageAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lastDirection": {
+          "name": "lastDirection",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preview": {
+          "name": "preview",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "conversations_token": {
+          "name": "conversations_token",
+          "columns": [
+            "replyToken"
+          ],
+          "isUnique": true
+        },
+        "conversations_inbox": {
+          "name": "conversations_inbox",
+          "columns": [
+            "status",
+            "lastMessageAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "conversations_person": {
+          "name": "conversations_person",
+          "columns": [
+            "personId"
+          ],
+          "isUnique": false,
+          "where": "personId IS NOT NULL"
         }
       },
       "foreignKeys": {},
@@ -1489,15 +1642,6 @@
           ],
           "isUnique": false,
           "where": "recordId IS NOT NULL"
-        },
-        "tasks_done": {
-          "name": "tasks_done",
-          "columns": [
-            "doneAt",
-            "id"
-          ],
-          "isUnique": false,
-          "where": "doneAt IS NOT NULL"
         }
       },
       "foreignKeys": {},

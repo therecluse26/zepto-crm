@@ -26,15 +26,6 @@ import { formatDateTime, formatNumber } from "../../lib/format";
 import { ENTITY_PATH, ENTITY_WORDS } from "../../lib/records";
 import type { ParsedCsv, ParseFailure } from "./csv.worker";
 
-export interface ImportSearch {
-  entity?: Entity;
-}
-
-export function parseImportSearch(search: Record<string, unknown>): ImportSearch {
-  const entity = ENTITIES.find((e) => e === search.entity);
-  return entity ? { entity } : {};
-}
-
 interface Sheet {
   fileName: string;
   headers: string[];

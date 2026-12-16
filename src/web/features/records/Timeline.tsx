@@ -42,6 +42,7 @@ const VERBS: Record<string, string> = {
 /** Who made an entry that no user wrote. The integration stores its name in `data.source`. */
 const SOURCES: Record<string, string> = {
   "cal.com": "Cal.com",
+  inbox: "The inbox",
   lead_form: "A lead form",
   webhook: "A webhook",
 };
@@ -56,13 +57,26 @@ function verbOf(item: TimelineItem): string {
   if (item.kind === "meeting" && item.data?.source === "cal.com") return "booked a meeting";
   if (item.kind !== "email") return VERBS[item.kind] ?? "";
   const from = addressList([item.data?.from])[0];
+  if (item.conversationId) {
+    return item.data?.direction === "in" && from
+      ? `received an email from ${from.name || from.email}`
+      : "replied by email";
+  }
   return item.data?.direction === "in" && from
     ? `logged an email from ${from.name || from.email}`
     : "sent an email";
 }
 
 /** The content of a logged email: the addresses, the text, and the formatted version on request. */
-function EmailContent({ item, body }: { item: TimelineItem; body: string }) {
+function EmailContent({
+  item,
+  body,
+  inConversation,
+}: {
+  item: TimelineItem;
+  body: string;
+  inConversation: boolean;
+}) {
   const data = item.data ?? {};
   const [html, setHtml] = useState<string | null>(typeof data.html === "string" ? data.html : null);
   const load = useMutation({
@@ -85,6 +99,12 @@ function EmailContent({ item, body }: { item: TimelineItem; body: string }) {
           : to.length > 0 && `To ${addressNames(to)}`}
         {cc.length > 0 && ` · Cc ${addressNames(cc)}`}
       </p>
+      {data.sending === true && (
+        <p role="status" className="mb-2 text-xs font-medium text-warning">
+          Not confirmed. The CRM started to send this reply and has no result. Look in the sent mail of the
+          provider before you send it again.
+        </p>
+      )}
       {html !== null && html !== "" ? (
         <SanitizedHtml html={html} />
       ) : (
@@ -108,6 +128,15 @@ function EmailContent({ item, body }: { item: TimelineItem; body: string }) {
         >
           {html === null ? "Show the formatting" : "Show plain text"}
         </button>
+      )}
+      {item.conversationId && !inConversation && (
+        <Link
+          to="/inbox/$id"
+          params={{ id: item.conversationId }}
+          className="mt-1.5 block text-sm font-medium text-accent-text hover:underline"
+        >
+          Open the conversation
+        </Link>
       )}
     </>
   );
@@ -159,6 +188,7 @@ function Composer({ entity, id }: { entity: Entity; id: string }) {
         companyName: null,
         dealId: entity === "deal" ? id : null,
         dealName: null,
+        conversationId: null,
         title: (input.title as string | null | undefined) ?? null,
         body: input.body as string,
         bodyTruncated: false,
@@ -390,9 +420,12 @@ export function TimelineEntry({
   item,
   context,
   footer,
+  inConversation = false,
 }: {
   item: TimelineItem;
   context?: { entity: Entity; id: string };
+  /** True on the page of the conversation of the email: the entry then has no link to that page. */
+  inConversation?: boolean;
   /** Shown at the bottom of the card of the entry, for example the actions of an unmatched email. */
   footer?: ReactNode;
 }) {
@@ -414,6 +447,8 @@ export function TimelineEntry({
     void client.invalidateQueries({ queryKey: ["timeline"] });
     void client.invalidateQueries({ queryKey: keys.recent() });
     void client.invalidateQueries({ queryKey: ["unmatched"] });
+    // A message of a conversation also shows on the conversation page and in the inbox list.
+    if (item.conversationId) void client.invalidateQueries({ queryKey: ["inbox"] });
   };
   const save = useMutation({
     mutationFn: (body: string) => apiPatch<TimelineItem>(`/activity/${item.id}`, { body }),
@@ -563,7 +598,7 @@ export function TimelineEntry({
               </div>
             </div>
           ) : item.kind === "email" ? (
-            <EmailContent item={item} body={body} />
+            <EmailContent item={item} body={body} inConversation={inConversation} />
           ) : (
             body !== "" && <p className="text-sm break-words whitespace-pre-wrap text-fg">{body}</p>
           )}

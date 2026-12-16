@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { ENTITIES, type Entity } from "../../shared/config";
+import { ENTITIES, INBOX_PREVIEW_MAX, REPLY_SEND_WINDOW_MS, type Entity } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
 import type { Page, TimelineItem } from "../../shared/types";
 import type { Ctx } from "../context";
 import { decodeCursor, encodeCursor } from "../db/cursor";
-import { notFound } from "../errors";
+import { AppError, notFound } from "../errors";
 import { ident, sql, type Sql } from "../platform/sql";
 import { activityInsert, auditInsert } from "./activity-log";
 import { ENTITY_LINK, invalidField, updateStatement } from "./records/common";
@@ -16,7 +16,7 @@ import { zCursor, zId, zLimit, zOptText, zTime } from "./zod";
 /** A list shows the start of a long text. The full text comes from `activity.get`. */
 const BODY_PREVIEW = 4000;
 
-const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.title,
+const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.conversationId, a.title,
   substr(a.body, 1, ${BODY_PREVIEW}) AS body, length(a.body) > ${BODY_PREVIEW} AS bodyTruncated,
   CASE WHEN a.kind = 'email' AND json_type(a.data, '$.html') IS NOT NULL
     THEN json_set(json_remove(a.data, '$.html'), '$.hasHtml', json('true')) ELSE a.data END AS data,
@@ -24,7 +24,7 @@ const SELECT = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.p
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
   (SELECT d.name FROM deals d WHERE d.id = a.dealId) AS dealName`;
 
-const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.title,
+const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId, a.personId, a.companyId, a.dealId, a.conversationId, a.title,
   a.body, 0 AS bodyTruncated, a.data,
   (SELECT p.firstName || ' ' || p.lastName FROM people p WHERE p.id = a.personId) AS personName,
   (SELECT c.name FROM companies c WHERE c.id = a.companyId) AS companyName,
@@ -33,6 +33,15 @@ const SELECT_FULL = sql`a.pk, a.id, a.kind, a.occurredAt, a.createdAt, a.actorId
 /** A statement for a batch: one note, call, meeting or email with its full text. */
 export function authoredQuery(id: string): Sql {
   return sql`SELECT ${SELECT_FULL} FROM activity a WHERE a.id = ${id} AND a.kind IN ('note', 'call', 'meeting', 'email')`;
+}
+
+/**
+ * The newest messages of an inbox conversation, in the order of arrival, newest first, without the HTML.
+ * The index `activity_conversation` serves it.
+ */
+export function conversationMessagesQuery(conversationId: string, limit: number): Sql {
+  return sql`SELECT ${SELECT} FROM activity a WHERE a.conversationId = ${conversationId}
+    ORDER BY a.pk DESC LIMIT ${limit}`;
 }
 
 /** The partial index on `activity.id` covers only these kinds. A lookup by ID must name them. */
@@ -52,6 +61,7 @@ export function timelineFromRow(row: Record<string, unknown>): TimelineItem {
     companyName: (row.companyName as string | null) ?? null,
     dealId: (row.dealId as string | null) ?? null,
     dealName: (row.dealName as string | null) ?? null,
+    conversationId: (row.conversationId as string | null) ?? null,
     title: (row.title as string | null) ?? null,
     body: (row.body as string | null) ?? null,
     bodyTruncated: row.bodyTruncated === 1,
@@ -139,17 +149,19 @@ export async function resolveLinks(
   ctx: Ctx,
   entity: Entity,
   recordId: string,
+  /** The name of the input field, for the validation error. */
+  field = "recordId",
 ): Promise<{ personId: string | null; companyId: string | null; dealId: string | null }> {
   if (entity === "company") {
     const row = await ctx.db.first(sql`SELECT id FROM companies WHERE id = ${recordId}`);
-    if (!row) throw invalidField("recordId", "This company does not exist");
+    if (!row) throw invalidField(field, "This company does not exist");
     return { personId: null, companyId: recordId, dealId: null };
   }
   const table = entity === "person" ? sql`people` : sql`deals`;
   const row = await ctx.db.first<{ companyId: string | null }>(
     sql`SELECT companyId FROM ${table} WHERE id = ${recordId}`,
   );
-  if (!row) throw invalidField("recordId", `This ${entity} does not exist`);
+  if (!row) throw invalidField(field, `This ${entity} does not exist`);
   return entity === "person"
     ? { personId: recordId, companyId: row.companyId, dealId: null }
     : { personId: null, companyId: row.companyId, dealId: recordId };
@@ -241,6 +253,29 @@ export const updateActivity = defineService({
   },
 });
 
+/**
+ * The inbox list shows the last message of a conversation. After a delete, the newest message that is left
+ * gives the time, the direction and the preview. Without a message, the preview is empty.
+ */
+function conversationAfterDelete(conversationId: string, deletedIn: boolean, now: number): Sql[] {
+  const flat = sql`trim(replace(replace(replace(COALESCE(a.body, ''), char(13), ' '), char(10), ' '), char(9), ' '))`;
+  const left = sql`EXISTS (SELECT 1 FROM activity WHERE conversationId = ${conversationId})`;
+  return [
+    sql`UPDATE conversations SET (lastMessageAt, lastDirection, preview) = (
+          SELECT a.createdAt, COALESCE(json_extract(a.data, '$.direction'), 'in'), substr(${flat}, 1, ${INBOX_PREVIEW_MAX})
+          FROM activity a WHERE a.conversationId = ${conversationId} ORDER BY a.pk DESC LIMIT 1),
+          updatedAt = ${now}
+        WHERE id = ${conversationId} AND ${left}`,
+    // The deleted customer message was possibly the unread one. When a reply of a member is now the newest
+    // message, nothing waits for the team. A flag that a member set by hand stays after other deletes.
+    ...(deletedIn
+      ? [sql`UPDATE conversations SET unread = 0 WHERE id = ${conversationId} AND lastDirection = 'out'`]
+      : []),
+    sql`UPDATE conversations SET preview = '', unread = 0, updatedAt = ${now}
+        WHERE id = ${conversationId} AND NOT ${left}`,
+  ];
+}
+
 export const deleteActivity = defineService({
   name: "activity.delete",
   summary: "Deletes a note, a call, a meeting or an email from the timeline.",
@@ -249,16 +284,24 @@ export const deleteActivity = defineService({
   run: async (ctx, { id }) => {
     const current = await findAuthored(ctx, id);
     if (!current) throw notFound("The timeline entry");
+    // A reply of the inbox that is being sent. Its request needs the row to finish (D-143).
+    if (current.data?.sending === true && ctx.clock.now() - current.createdAt < REPLY_SEND_WINDOW_MS) {
+      throw new AppError("conflict", 409, "This reply is being sent. Try again in a minute.");
+    }
     await ctx.db.batch([
       sql`DELETE FROM activity WHERE id = ${id} AND kind IN ('note', 'call', 'meeting', 'email')`,
       auditInsert(ctx, "activity_deleted", `Deleted a ${current.kind}`, snapshot(current)),
+      ...(current.conversationId
+        ? conversationAfterDelete(current.conversationId, current.data?.direction === "in", ctx.clock.now())
+        : []),
     ]);
     return { deleted: 1 };
   },
 });
 
 /** The index `activity_unmatched` has exactly this condition. */
-const UNMATCHED = sql`a.kind = 'email' AND a.personId IS NULL AND a.companyId IS NULL AND a.dealId IS NULL`;
+const UNMATCHED = sql`a.kind = 'email' AND a.personId IS NULL AND a.companyId IS NULL AND a.dealId IS NULL
+  AND a.conversationId IS NULL`;
 
 export const listUnmatchedEmails = defineService({
   name: "emails.unmatched",

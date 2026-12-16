@@ -425,6 +425,12 @@ describe("tasks", () => {
     expect(
       (await listTasks(ctx, { entity: "person", recordId: person.id })).items.map((t) => t.title),
     ).toEqual(["Late"]);
+    expect((await listTasks(ctx, { dueBefore: "2026-11-20" })).items.map((t) => t.title)).toEqual(["Late"]);
+    expect((await listTasks(ctx, { dueBefore: "2026-12-01" })).items.map((t) => t.title)).toEqual([
+      "Late",
+      "Soon",
+    ]);
+    await fails(listTasks(ctx, { dueBefore: "2026-13-01" }), "validation_failed");
     const page = await listTasks(ctx, { limit: 2 });
     expect(
       (await listTasks(ctx, { limit: 2, cursor: page.nextCursor ?? "" })).items.map((t) => t.title),

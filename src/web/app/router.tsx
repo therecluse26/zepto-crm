@@ -1,23 +1,21 @@
-import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  redirect,
+} from "@tanstack/react-router";
 import { EmptyState } from "../components/States";
 import { CompaniesPage, CompanyPage } from "../features/companies/pages";
 import { DealPage, DealsPage } from "../features/deals/pages";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { UnmatchedEmailPage } from "../features/email/UnmatchedPage";
+import { ConversationPage } from "../features/inbox/ConversationPage";
+import { InboxPage, type InboxSearch } from "../features/inbox/InboxPage";
 import { HomePage } from "../features/home/HomePage";
-import { ImportPage, parseImportSearch, type ImportSearch } from "../features/import/ImportPage";
+import { parseImportSearch, type ImportSearch } from "../features/import/search";
 import { PeoplePage, PersonPage } from "../features/people/pages";
 import { parseListSearch, type ListSearch } from "../features/records/RecordListPage";
-import { EmailSettings } from "../features/settings/EmailSettings";
-import { FieldsSettings } from "../features/settings/FieldsSettings";
-import { AuditSettings } from "../features/settings/AuditSettings";
-import { LeadFormsSettings } from "../features/settings/LeadFormsSettings";
-import { TokensSettings } from "../features/settings/TokensSettings";
-import { MembersSettings } from "../features/settings/MembersSettings";
-import { PipelinesSettings } from "../features/settings/PipelinesSettings";
-import { SettingsLayout } from "../features/settings/SettingsLayout";
-import { TagsSettings } from "../features/settings/TagsSettings";
-import { WebhooksSettings } from "../features/settings/WebhooksSettings";
 import { TasksPage } from "../features/tasks/TasksPage";
 import { Shell } from "./Shell";
 
@@ -81,17 +79,35 @@ const tasksRoute = createRoute({
 
 const dashboardRoute = at("/dashboard", DashboardPage);
 const unmatchedRoute = at("/emails/unmatched", UnmatchedEmailPage);
+const inboxRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inbox",
+  component: InboxPage,
+  validateSearch: (search: Record<string, unknown>): InboxSearch => ({
+    status: search.status === "closed" ? "closed" : undefined,
+    who: search.who === "mine" || search.who === "none" ? search.who : undefined,
+  }),
+});
+const conversationRoute = at("/inbox/$id", ConversationPage);
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
-  component: ImportPage,
+  component: lazyRouteComponent(() => import("../features/import/ImportPage"), "ImportPage"),
   validateSearch: (search: Record<string, unknown>): ImportSearch => parseImportSearch(search),
 });
+
+// The settings pages and the import page load on first use. Most visits never open them, so the first
+// page load is smaller.
+const settingsPage = <K extends string>(name: K) =>
+  lazyRouteComponent(
+    () => import(`../features/settings/${name}.tsx`) as Promise<Record<K, () => React.JSX.Element>>,
+    name,
+  );
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: SettingsLayout,
+  component: settingsPage("SettingsLayout"),
 });
 const settingsIndexRoute = createRoute({
   getParentRoute: () => settingsRoute,
@@ -104,47 +120,47 @@ const settingsIndexRoute = createRoute({
 const pipelinesSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/pipelines",
-  component: PipelinesSettings,
+  component: settingsPage("PipelinesSettings"),
 });
 const fieldsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/fields",
-  component: FieldsSettings,
+  component: settingsPage("FieldsSettings"),
 });
 const tagsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/tags",
-  component: TagsSettings,
+  component: settingsPage("TagsSettings"),
 });
 const membersSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/members",
-  component: MembersSettings,
+  component: settingsPage("MembersSettings"),
 });
 const emailSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/email",
-  component: EmailSettings,
+  component: settingsPage("EmailSettings"),
 });
 const leadFormsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/lead-forms",
-  component: LeadFormsSettings,
+  component: settingsPage("LeadFormsSettings"),
 });
 const webhooksSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/webhooks",
-  component: WebhooksSettings,
+  component: settingsPage("WebhooksSettings"),
 });
 const tokensSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/tokens",
-  component: TokensSettings,
+  component: settingsPage("TokensSettings"),
 });
 const auditSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/audit",
-  component: AuditSettings,
+  component: settingsPage("AuditSettings"),
 });
 
 const routeTree = rootRoute.addChildren([
@@ -152,6 +168,8 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   importRoute,
   unmatchedRoute,
+  inboxRoute,
+  conversationRoute,
   peopleRoute,
   personRoute,
   companiesRoute,

@@ -5,6 +5,8 @@ import type { AppEnv } from "./env";
 import { createApp, type HonoEnv } from "./http/app";
 import { inboundMail } from "./platform/cloudflare";
 import { logInboundEmail } from "./services/email";
+import { inboxRecipient, receiveInboxEmail } from "./services/inbox";
+import { loadInbox } from "./services/inbox-addresses";
 import { rollupStats } from "./services/stats";
 import { retryWebhooks } from "./services/webhooks";
 
@@ -35,7 +37,10 @@ export default {
     await rollupStats(cron);
     await retryWebhooks(cron);
   },
-  /** Inbound email from Cloudflare Email Routing. See src/worker/services/email.ts. */
+  /**
+   * Inbound email from Cloudflare Email Routing. Mail to the inbox address goes to the shared inbox
+   * (src/worker/services/inbox.ts). Mail to any other address is email logging (src/worker/services/email.ts).
+   */
   async email(message, env, ctx) {
     const { deps } = instance(env);
     // Fail closed: an app without Access does not open the database and keeps no email.
@@ -43,7 +48,13 @@ export default {
       message.setReject("This address does not accept email yet");
       return;
     }
-    const outcome = await logInboundEmail(makeCtx(deps, systemPrincipal("email"), ctx), inboundMail(message));
-    console.log("inbound email", outcome.status);
+    const mail = inboundMail(message);
+    const emailCtx = makeCtx(deps, systemPrincipal("email"), ctx);
+    const settings = await loadInbox(emailCtx);
+    const inbox = inboxRecipient(settings.addresses, mail.to);
+    const outcome = inbox
+      ? await receiveInboxEmail(emailCtx, mail, inbox.token, settings)
+      : await logInboundEmail(emailCtx, mail);
+    console.log(inbox ? "inbox email" : "inbound email", outcome.status);
   },
 } satisfies ExportedHandler<AppEnv>;

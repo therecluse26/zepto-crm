@@ -5,19 +5,45 @@
  *   pnpm seed                      demo workspace: 3 users, 120 companies, 420 people, 90 deals
  *   pnpm seed --large              the same plus 50,000 people, to measure the free-tier budget
  *   pnpm seed --persist-to <dir>   use another local state directory (the e2e tests do this)
+ *   pnpm seed --dry-run            write the SQL file and print what it adds; change no database
+ *   pnpm seed --help               print this list
  *
  * The script deletes all existing rows first. It cannot write to a remote database.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { normName, sortName } from "../src/shared/normalize";
 
+const USAGE = `Usage: pnpm seed [--large] [--persist-to <dir>] [--dry-run]
+
+  --large              add 50,000 people, to measure the free-tier budget
+  --persist-to <dir>   use another local state directory
+  --dry-run            write the SQL file and print what it adds; change no database
+  --help               print this text`;
+
 const args = process.argv.slice(2);
+if (args.includes("--help")) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (args.includes("--remote")) throw new Error("The seed script writes only to a local database.");
 const large = args.includes("--large");
+const dryRun = args.includes("--dry-run");
 const persistIndex = args.indexOf("--persist-to");
 const persistTo = persistIndex >= 0 ? args[persistIndex + 1] : undefined;
-if (args.includes("--remote")) throw new Error("The seed script writes only to a local database.");
+if (persistIndex >= 0 && (!persistTo || persistTo.startsWith("--"))) {
+  console.error("--persist-to needs a directory.\n\n" + USAGE);
+  process.exit(2);
+}
+const unknown = args.filter(
+  (arg, i) =>
+    !["--large", "--dry-run", "--persist-to"].includes(arg) && !(persistIndex >= 0 && i === persistIndex + 1),
+);
+if (unknown.length > 0) {
+  console.error(`Unknown option: ${unknown.join(" ")}\n\n${USAGE}`);
+  process.exit(2);
+}
 
 // --- deterministic random numbers ----------------------------------------------------------------
 let state = 20261118;
@@ -438,12 +464,17 @@ mkdirSync(dir, { recursive: true });
 const file = join(dir, "seed.sql");
 writeFileSync(file, out.join("\n"));
 
+const counts = `${users.length} users, ${companies.length} companies, ${peopleRows.length} people, ${deals.length} deals, ${activity.length} timeline entries and ${tasks.length} tasks`;
+if (dryRun) {
+  console.log(`Dry run: the seed would add ${counts}.`);
+  console.log(`The SQL is in ${relative(process.cwd(), file)}. No database was changed.`);
+  process.exit(0);
+}
+
 const persist = persistTo ? ["--persist-to", persistTo] : [];
 const run = (cmd: string[]) =>
   execFileSync("npx", ["wrangler", ...cmd], { stdio: ["ignore", "ignore", "inherit"] });
 run(["d1", "migrations", "apply", "DB", "--local", ...persist]);
 run(["d1", "execute", "DB", "--local", "--file", file, "--yes", ...persist]);
-console.log(
-  `Seeded ${users.length} users, ${companies.length} companies, ${peopleRows.length} people, ${deals.length} deals, ${activity.length} timeline entries and ${tasks.length} tasks.`,
-);
+console.log(`Seeded ${counts}.`);
 console.log("Sign in locally as ada@example.com (admin). Run `pnpm dev:setup` once, then `pnpm dev`.");

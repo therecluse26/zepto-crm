@@ -1,4 +1,4 @@
-import PostalMime, { addressParser, type Address } from "postal-mime";
+import PostalMime, { addressParser, type Address, type Email } from "postal-mime";
 import { EMAIL_HTML_MAX, EMAIL_MAX_BYTES, EMAIL_MAX_PEOPLE, EMAIL_TEXT_MAX } from "../../shared/config";
 import { uuidv7 } from "../../shared/id";
 import type { EmailAddress } from "../../shared/types";
@@ -60,7 +60,7 @@ export function forwardedHeader(text: string): { from: EmailAddress; to: EmailAd
   return { from, to };
 }
 
-function flatten(list: Address[] | undefined): EmailAddress[] {
+export function flatten(list: Address[] | undefined): EmailAddress[] {
   const out: EmailAddress[] = [];
   for (const entry of list ?? []) {
     for (const box of entry.group ?? [entry]) {
@@ -86,7 +86,52 @@ async function readCapped(stream: ReadableStream<Uint8Array>, cap: number): Prom
   return out.subarray(0, size);
 }
 
-const peopleQuery = (addresses: string[]): Sql => {
+/** A message that was read to `EMAIL_MAX_BYTES` and parsed. */
+export interface ReadMessage {
+  parsed: Email;
+  text: string;
+  subject: string;
+  /** Without angle brackets. Empty when the message has none. */
+  messageId: string;
+  /** Not a number when the `Date` header is missing or not valid. */
+  sentAt: number;
+  /** What `activity.data` keeps of the body: a flag for a cut message, the HTML, the attachment names. */
+  bodyData: { truncated?: true; html?: string; attachments?: { name: string; type: string }[] };
+}
+
+export async function readMessage(mail: InboundMail): Promise<ReadMessage> {
+  const bytes = await readCapped(mail.raw, EMAIL_MAX_BYTES);
+  const truncated = mail.rawSize > bytes.length;
+  const parsed = await PostalMime.parse(bytes, { maxNestingDepth: 10, maxPartCount: 100 });
+  // postal-mime makes HTML from plain text when the message has no HTML part. That copy is not stored.
+  const hasHtmlPart = /content-type:\s*text\/html/i.test(new TextDecoder("latin1").decode(bytes));
+  const html = hasHtmlPart ? (parsed.html ?? "") : "";
+  return {
+    parsed,
+    text: (parsed.text ?? "").trim(),
+    subject: (parsed.subject ?? "").trim().slice(0, 300),
+    messageId: (parsed.messageId ?? "").replace(/[<>\s]/g, "").slice(0, 300),
+    sentAt: Date.parse(parsed.date ?? ""),
+    bodyData: {
+      ...(truncated ? { truncated: true } : {}),
+      ...(html !== "" && html.length <= EMAIL_HTML_MAX ? { html } : {}),
+      ...(parsed.attachments.length > 0
+        ? {
+            attachments: parsed.attachments
+              .slice(0, 20)
+              .map((a) => ({ name: (a.filename ?? "file").slice(0, 200), type: a.mimeType })),
+          }
+        : {}),
+    },
+  };
+}
+
+/** The time of an email: its `Date` header, unless that is missing or more than one hour in the future. */
+export function emailTime(sentAt: number, now: number): number {
+  return Number.isNaN(sentAt) || sentAt > now + 3_600_000 ? now : sentAt;
+}
+
+export const peopleQuery = (addresses: string[]): Sql => {
   const list = JSON.stringify(addresses);
   return sql`SELECT id, companyId FROM people WHERE email IN (SELECT value FROM json_each(${list}))
     UNION SELECT p.id, p.companyId FROM person_emails pe JOIN people p ON p.id = pe.personId
@@ -108,17 +153,15 @@ export async function logInboundEmail(ctx: Ctx, mail: InboundMail): Promise<Emai
   );
   if (!user) return reject("This address accepts email only from users of the CRM");
 
-  const bytes = await readCapped(mail.raw, EMAIL_MAX_BYTES);
-  const truncated = mail.rawSize > bytes.length;
-  const parsed = await PostalMime.parse(bytes, { maxNestingDepth: 10, maxPartCount: 100 });
+  const message = await readMessage(mail);
+  const { parsed, text } = message;
   const now = ctx.clock.now();
 
   const own = new Set([user.email, mail.to.trim().toLowerCase()]);
   const to = flatten(parsed.to);
   const cc = flatten(parsed.cc);
   const others = [...to, ...cc].filter((a) => !own.has(a.email));
-  const text = (parsed.text ?? "").trim();
-  let subject = (parsed.subject ?? "").trim().slice(0, 300);
+  let subject = message.subject;
   const me: EmailAddress = { name: user.name, email: user.email };
 
   let direction: "in" | "out" = "out";
@@ -144,7 +187,7 @@ export async function logInboundEmail(ctx: Ctx, mail: InboundMail): Promise<Emai
   }
   candidates = [...new Set(candidates)].slice(0, 20);
 
-  const messageId = (parsed.messageId ?? "").replace(/[<>\s]/g, "").slice(0, 300);
+  const messageId = message.messageId;
   const externalId = `mail:${messageId || (await sha256Hex(`${sender.email}|${parsed.date ?? ""}|${subject}`))}`;
   const [seen, people] = await ctx.db.batch([
     sql`SELECT 1 AS found FROM activity WHERE externalId = ${externalId}`,
@@ -152,10 +195,6 @@ export async function logInboundEmail(ctx: Ctx, mail: InboundMail): Promise<Emai
   ]);
   if (seen?.rows[0]) return { status: "duplicate" };
 
-  // postal-mime makes HTML from plain text when the message has no HTML part. That copy is not stored.
-  const hasHtmlPart = /content-type:\s*text\/html/i.test(new TextDecoder("latin1").decode(bytes));
-  const html = hasHtmlPart ? (parsed.html ?? "") : "";
-  const sentAt = Date.parse(parsed.date ?? "");
   const data = {
     direction,
     from,
@@ -163,19 +202,11 @@ export async function logInboundEmail(ctx: Ctx, mail: InboundMail): Promise<Emai
     cc: recipients.cc,
     messageId: messageId || null,
     ...(forwarded ? { forwarded: true } : {}),
-    ...(truncated ? { truncated: true } : {}),
-    ...(html !== "" && html.length <= EMAIL_HTML_MAX ? { html } : {}),
-    ...(parsed.attachments.length > 0
-      ? {
-          attachments: parsed.attachments
-            .slice(0, 20)
-            .map((a) => ({ name: (a.filename ?? "file").slice(0, 200), type: a.mimeType })),
-        }
-      : {}),
+    ...message.bodyData,
   };
   const entry = {
     kind: "email",
-    occurredAt: Number.isNaN(sentAt) || sentAt > now + 3_600_000 ? now : sentAt,
+    occurredAt: emailTime(message.sentAt, now),
     title: subject === "" ? "(no subject)" : subject,
     body: text.slice(0, EMAIL_TEXT_MAX) || null,
     data,

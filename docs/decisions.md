@@ -539,7 +539,7 @@ The CRM has no setting for its email address. The `From` header of the email mus
 active member. Other email is rejected at the SMTP level, so the sender gets a bounce message.
 
 **Reason:** the address is a routing rule in the Cloudflare dashboard. A second copy in the CRM could be
-wrong. **Limit:** a `From` header can be forged (D-43). A forged email can add a false entry to a
+wrong. **Exception since D-137:** mail to `INBOX_ADDRESS` goes to the inbox, not to email logging. **Limit:** a `From` header can be forged (D-43). A forged email can add a false entry to a
 timeline. It cannot read data. The CRM does not check the SPF, DKIM or DMARC result of an email in v1.
 
 ### D-109 How an email finds its person
@@ -752,6 +752,214 @@ variables are not in that file, because the button turns each line into a produc
 **Cost:** there is no full SQL copy of the data outside Cloudflare. The CSV export and the REST API are
 the two ways out. **To change:** add a job that removes the FTS5 tables, exports, and builds them again;
 an export blocks other requests while it runs.
+
+## Email inbox
+
+The plan with the facts of each provider is [plans/email-inbox.md](plans/email-inbox.md). The owner
+approved it on 2026-12-14.
+
+### D-135 Sending goes through the `MailSender` port
+
+`src/worker/platform/ports.ts` defines `MailSender`. The adapters are `resendSender` and `brevoSender` in
+`src/worker/platform/mail.ts`, and `cloudflareMailSender` in `src/worker/platform/cloudflare.ts`.
+`MAIL_PROVIDER` selects one adapter: `resend`, `brevo` or `cloudflare`. Without a complete configuration,
+`disabledMailSender` refuses each send.
+
+- Each adapter changes the errors of its provider into one `MailSendError` with a kind: `rejected`,
+  `quota`, `temporary` or `config`. The services know only these kinds.
+- An error message never contains the API key. A test checks this.
+- `threading` tells if the adapter can send `In-Reply-To` and `References`. Brevo cannot.
+
+**Owner.** The owner asked for a generic port, so no service depends on one provider.
+**To change:** a new provider is one new adapter and one new value in `MAIL_PROVIDERS`.
+
+### D-136 Resend is the first provider; Cloudflare Email Sending is not the default
+
+Resend (100 emails a day) and Brevo (300 emails a day) have free plans. Cloudflare Email Sending sends to
+any recipient only on Workers Paid.
+The `send_email` binding is not in `wrangler.jsonc`. An admin who uses Cloudflare adds it.
+**Reason:** a binding that a free account cannot use can possibly make the deploy button fail.
+**Not verified:** that failure. Nobody has tested it.
+
+### D-137 One shared inbox, one assigned member for each conversation
+
+Customers write to the inbox addresses (D-148). Each conversation has a status (`open` or `closed`), an
+optional assigned member and an optional person.
+**Owner.** A small team shares one address; an inbox for each member needs a
+routing rule for each member.
+
+### D-138 A reply comes from the inbox address with the name of the member
+
+`From` is `"<member> (<workspace>)" <reply-from address>`. `Reply-To` is
+`<reply-from local part>+<replyToken>@<domain>`. The reply-from address is one of the inbox addresses (D-148).
+The subject starts with `Re:`. Below the text of the member, the email quotes the last message of the
+customer. The timeline keeps only the text of the member.
+**Owner.** The answer of the customer always comes back to the CRM, not to the
+private address of a member.
+
+### D-139 A reply finds its conversation by the token, then by `References`
+
+1. The `+token` part of the envelope recipient matches `conversations.replyToken`.
+2. A message ID in `In-Reply-To` or `References` matches `activity.externalId` (`inbox:<message-id>`).
+3. No match: a new conversation.
+
+The token is 20 random characters (base32). Email Routing must have **subaddressing** switched on, or it
+rejects mail to `inbox+<token>@…`.
+**Reason:** threading cannot use our own `Message-ID`. Cloudflare does not let a sender set it, and Brevo
+accepts no standard headers. The token works with each provider.
+**Risk:** the token is not a strong secret. A stranger who knows it can add one message to that
+conversation.
+
+### D-140 The inbox accepts mail from any sender, below a daily cap
+
+- An unknown sender starts a conversation without a person. The page shows **Create person** and
+  **Link to a person**. A later message fills an empty person link only when it comes from the contact
+  of the conversation. A colleague of the customer in "Reply all" is not the customer.
+- `INBOX_DAILY_CAP` (default 500) limits the accepted messages in one UTC day. The counter is the
+  settings row `inboxDay`. Above the cap, the CRM rejects the mail and the sender gets a bounce. A copy of
+  a message that the CRM has already uses no place below the cap, when the message has a `Message-ID`.
+  Without one, the CRM finds the copy only after the message is read, so the copy uses one place. Almost
+  all mail has a `Message-ID`. An ID built from the raw headers before the read could differ from the ID
+  after it, and real copies would then go through.
+- Automatic mail (`Auto-Submitted`, `Precedence: junk` or `auto_reply`, `X-Autoreply`, delivery reports)
+  and mail from the inbox address itself are dropped without a bounce. The CRM never sends an automatic
+  reply. So an out-of-office reply cannot start a loop.
+- Mail with `List-Id`, `Precedence: list` or `Precedence: bulk` is accepted. **Owner:** a customer can
+  write from a group address (a Google Group) or a helpdesk tool, and these send the same headers. A lost
+  customer is worse than some noise, and the daily cap limits the cost.
+- `lastMessageAt` is the time of arrival, not the `Date` header. A sender cannot move a conversation to the
+  top of the inbox with a false date. The messages of a conversation are also in the order of arrival
+  (`pk`), so the reply quotes and threads on the newest customer message. The index
+  `activity_conversation` is on `conversationId` alone for this order (migration `0004`).
+
+**Owner.** The cap keeps spam from using the daily budget of rows written: 500
+messages write about 4,500 rows.
+
+### D-141 Each message of a conversation is an `email` row in `activity`
+
+The new column `activity.conversationId` links the row to its conversation. With a person, the message also
+shows on the timeline of the person, with a link to the conversation.
+
+- `externalId` has the prefix `inbox:`. The same message can also arrive at the logging address (D-108)
+  and is then not a duplicate.
+- Inbox rows are not in **Unmatched email**. They have their conversation.
+- A deleted person leaves the conversation and its messages. They lose the link to the person.
+- A merge moves the conversations of the removed person to the kept person.
+- A member can delete an inbox email from a timeline. The conversation then shows the newest message that
+  is left in the inbox list. A reply that is being sent cannot be deleted during its first minute.
+- Search shows a timeline hit only with a record to open. An inbox email of an unknown sender has none, so
+  search leaves it out in SQL, and it uses no place of the limit.
+
+**Reason:** one table for the timeline and the audit log (see the architecture). A second message table
+needs its own search, deletion and merge rules.
+
+### D-142 The permission `email.send`: an API token never sends email
+
+`conversations.reply` needs `email.send`. Each member in the browser has it. An API token does not have
+it, also with full scope.
+**Reason:** an email goes to a person outside the team, and nobody can take it back. A script or an AI
+assistant with a token must not send email in the name of the team.
+**To change:** a token scope for sending, when the owner asks for it.
+
+### D-143 A reply is sent during the request, one time
+
+- The browser makes the ID of the reply. Resend also gets the ID as `Idempotency-Key`.
+- The CRM writes the row of the reply **before** it sends, with `sending: true` in its data. This row is a
+  claim. A second request with the same ID finds it: during the send it gets status 409 (`conflict`), and
+  after the send it gets the first reply. So one ID sends one email, with each provider.
+- After the send, the CRM completes the row and the conversation.
+- A provider error of the kind `rejected`, `quota`, `temporary` or `config` means "not sent". It removes the
+  claim. The page shows the error and keeps the draft, so the member can try again. The next
+  try has a new ID, because a provider can keep the key of a failed request. The CRM does not try
+  again by itself.
+- The kind `unknown` means "possibly sent": a broken connection, no answer within 45 seconds
+  (`MAIL_SEND_TIMEOUT_MS`), an answer "OK" without a message ID, or a Cloudflare error without a code. The
+  time limit is shorter than the window of one minute below, so a reply request always ends inside it. The claim then stays, also after an error that is not a `MailSendError`.
+- `email_not_sent` has the status of the kind: `rejected` 422, `quota` 429, `temporary` 502, `config` 503,
+  `unknown` 502.
+
+**Reason:** a customer must never get one reply two times. Brevo and Cloudflare take no idempotency key, so
+only the claim stops a second send.
+**Risk:** after an unknown result, nobody knows if the email went out. The timeline shows the reply as
+"Not confirmed", and the same draft cannot send again. For one minute, the same ID gets 409 ("being sent");
+after that, it gets `email_not_sent` with the kind `unknown`. If a member deletes the claim during the
+send, the CRM writes the row again after the send and still answers with success, so the member does not
+send the reply a second time. The reply box asks the member to look in the
+sent mail of the provider, and offers **Send it as a new reply**. That button uses a new ID, so it can send
+a second copy; the member decides.
+**Cost:** a reply that the provider refuses writes 6 rows: the claim and its removal.
+
+### D-144 Without a provider, a reply uses the mail program of the member
+
+The reply box becomes a `mailto:` link. It fills in the customer address, the `Re:` subject and
+`inbox+<token>@…` in **Cc**. Mail from an active member to that address is a reply in that conversation,
+when Email Routing proved the member's domain (D-147). Mail from a member to the inbox address without a token goes
+to email logging (D-108).
+**Reason:** the inbox then works on a free account with no email provider. The address is in Cc and not in
+Bcc, so an answer of the customer with "Reply all" also comes into the conversation.
+**Cost:** the reply comes from the private address of the member. An answer with "Reply" (not "Reply all")
+goes only to that address and not to the CRM.
+
+### D-145 The mail settings are secrets, not in the repository
+
+`INBOX_ADDRESS`, `MAIL_PROVIDER` and `MAIL_API_KEY` are not in `wrangler.jsonc` and not in
+`.dev.vars.example`. The README tells the admin to add them as secrets. Since D-148, the inbox addresses
+can also be saved in the app; `INBOX_ADDRESS` then is only the default.
+**Reason 1:** the deploy button asks for each line of `.dev.vars.example` (D-132). A new team does not
+have these values yet.
+**Reason 2:** `wrangler deploy` removes plain variables that were added in the dashboard. Secrets stay.
+
+### D-146 The inbox list is in the order of the last message
+
+Unread conversations have a dot and bold text. They are not sorted first.
+**Reason:** "unread first" needs one more index on `conversations`, and a short inbox does not need it.
+
+### D-147 Mail counts as the mail of a member only when Email Routing proved the domain
+
+The `From` header can be forged, and each customer knows the reply token of their conversation. So mail
+with the address of a member is the mail of the member only when all of these are true:
+
+- The first `Authentication-Results` header comes from `mx.cloudflare.net`. Email Routing puts this header
+  first; a sender can add more headers after it, and the CRM ignores them.
+- That header has `dmarc=pass` (and, if it names `header.from`, that domain is the domain of the sender),
+  **or** it has `dmarc=none` and `dkim=pass` with `header.d` equal to the domain of the sender.
+- The message has one `From` address.
+
+`dmarc=fail` and the other DMARC results always refuse. SPF alone does not count: it proves the envelope
+domain, not the `From` domain. Other mail with the address of a member is a customer message. In a
+conversation, it then does not mark the conversation as read and does not assign it.
+**Owner.** The owner decided this after the first review of the pull request; the DKIM rule came from the
+second review. Without the check, a customer could write a false "reply of Alice" into the conversation.
+**Reason for DKIM:** a domain without a DMARC record gives `dmarc=none`. A DKIM signature of the same
+domain is the same proof that DMARC uses, so a team without DMARC can still reply from a mail program.
+**Cost:** a member whose mail has no DKIM signature of their own domain, and no DMARC pass, cannot reply
+through the mail program into a conversation. Their mail shows as a customer message. Email logging
+(D-108) does not have this check.
+**Source:** <https://developers.cloudflare.com/email-service/api/route-emails/email-handler/#authentication-results>,
+read on 2026-12-14.
+
+### D-148 An admin sets the inbox addresses and the reply-from address in the app
+
+**Settings → Email** lists the inbox addresses, at most 10. An admin adds and removes them, and marks one
+as the address that replies come from. The list is the settings row `inboxAddresses`:
+`{ "addresses": [...], "replyFrom": "..." }`. The permission is `config.write`, and each change writes an
+audit entry.
+
+- While no list is saved, the secret `INBOX_ADDRESS` is the only address and the reply-from address. An
+  empty list goes back to it. Older setups therefore work without a change.
+- Mail to any inbox address, or to `<address>+<token>@…`, goes to the inbox. Mail to another address goes
+  to email logging.
+- A reply token works at each inbox address. So a change of the reply-from address breaks no thread.
+- Mail from any inbox address is dropped, and no inbox address goes in the Cc of a reply.
+- The email provider no longer needs `INBOX_ADDRESS`. A reply without an inbox address gets
+  `email_not_sent` with the kind `config`.
+
+**Owner.** The owner wanted `support@` and `admin@` in one inbox, with replies from `support@`, and the
+choice in the app rather than in secrets.
+**Cost:** with a saved list, each email, each start of the app and each conversation page read 1 more row,
+and a reply reads 2 more. Saving the list writes 2 rows.
+**Limit:** each address needs its own Email Routing rule, and the CRM cannot check the rules. The email
+provider must accept the reply-from address.
 
 ## Tooling
 

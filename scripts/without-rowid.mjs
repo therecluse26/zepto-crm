@@ -28,6 +28,7 @@ export const WITHOUT_ROWID_TABLES = [
   "lead_forms",
   "imports",
   "stats_daily",
+  "conversations",
 ];
 
 const dir = join(import.meta.dirname, "..", "migrations");

@@ -1,6 +1,6 @@
 import type { Principal } from "./auth/principal";
 import type { AppConfig } from "./env";
-import type { Clock, Database, Files, HttpClient, JobQueue } from "./platform/ports";
+import type { Clock, Database, Files, HttpClient, JobQueue, MailSender } from "./platform/ports";
 
 /**
  * Everything that a service function needs. The business logic uses only this object, so it runs the
@@ -12,6 +12,7 @@ export interface Ctx {
   files: Files;
   clock: Clock;
   http: HttpClient;
+  mail: MailSender;
   config: AppConfig;
   principal: Principal;
 }
