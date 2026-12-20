@@ -1,5 +1,5 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { ChevronDown, ListTodo } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ListTodo } from "lucide-react";
 import { useState } from "react";
 import type { Task } from "../../../shared/types";
 import { useBoot } from "../../app/session";
@@ -82,8 +82,13 @@ export function TaskGroups({ tasks }: { tasks: Task[] }) {
           <button
             type="button"
             onClick={() => setAll(states, !allClosed)}
-            className="rounded px-2 py-0.5 text-xs text-muted hover:bg-fill hover:text-fg"
+            className="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-muted hover:bg-fill hover:text-fg"
           >
+            {allClosed ? (
+              <ChevronsUpDown aria-hidden className="size-3.5" />
+            ) : (
+              <ChevronsDownUp aria-hidden className="size-3.5" />
+            )}
             {allClosed ? "Open all groups" : "Close all groups"}
           </button>
         </div>
