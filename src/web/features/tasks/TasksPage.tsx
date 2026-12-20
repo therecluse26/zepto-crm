@@ -22,8 +22,14 @@ const GROUPS: { state: DueState; label: string; tone?: string }[] = [
 
 const COLLAPSED_KEY = "tasks.collapsedGroups";
 
+type GroupControls = {
+  toggle: (state: DueState) => void;
+  /** Close every group in the list, or open them all. */
+  setAll: (states: DueState[], closed: boolean) => void;
+};
+
 /** The groups that the user closed. The choice stays in this browser. */
-function useCollapsedGroups(): [Set<DueState>, (state: DueState) => void] {
+function useCollapsedGroups(): [Set<DueState>, GroupControls] {
   const [collapsed, setCollapsed] = useState<Set<DueState>>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
@@ -32,10 +38,10 @@ function useCollapsedGroups(): [Set<DueState>, (state: DueState) => void] {
       return new Set();
     }
   });
-  const toggle = (state: DueState) =>
+  const update = (change: (next: Set<DueState>) => void) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (!next.delete(state)) next.add(state);
+      change(next);
       try {
         localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
       } catch {
@@ -43,17 +49,46 @@ function useCollapsedGroups(): [Set<DueState>, (state: DueState) => void] {
       }
       return next;
     });
-  return [collapsed, toggle];
+  const toggle = (state: DueState) =>
+    update((next) => {
+      if (!next.delete(state)) next.add(state);
+    });
+  const setAll = (states: DueState[], closed: boolean) =>
+    update((next) => {
+      for (const state of states) {
+        if (closed) next.add(state);
+        else next.delete(state);
+      }
+    });
+  return [collapsed, { toggle, setAll }];
 }
 
-/** Open tasks in groups by due date. A click on the title of a group closes or opens it. */
+/**
+ * Open tasks in groups by due date. A click on the title of a group closes or opens it.
+ * With two or more groups, one button closes them all, or opens them all again.
+ */
 export function TaskGroups({ tasks }: { tasks: Task[] }) {
-  const [collapsed, toggle] = useCollapsedGroups();
+  const [collapsed, { toggle, setAll }] = useCollapsedGroups();
+  const shown = GROUPS.map((group) => ({
+    ...group,
+    items: tasks.filter((task) => dueState(task.dueDate) === group.state),
+  })).filter((group) => group.items.length > 0);
+  const states = shown.map((group) => group.state);
+  const allClosed = states.every((state) => collapsed.has(state));
   return (
     <>
-      {GROUPS.map((group) => {
-        const items = tasks.filter((task) => dueState(task.dueDate) === group.state);
-        if (items.length === 0) return null;
+      {shown.length > 1 && (
+        <div className="mb-2 flex justify-end px-2">
+          <button
+            type="button"
+            onClick={() => setAll(states, !allClosed)}
+            className="rounded px-2 py-0.5 text-xs text-muted hover:bg-fill hover:text-fg"
+          >
+            {allClosed ? "Open all groups" : "Close all groups"}
+          </button>
+        </div>
+      )}
+      {shown.map(({ items, ...group }) => {
         const open = !collapsed.has(group.state);
         const listId = `task-group-${group.state}`;
         return (
