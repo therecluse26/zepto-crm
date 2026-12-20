@@ -431,6 +431,8 @@ describe("tasks", () => {
       "Soon",
     ]);
     await fails(listTasks(ctx, { dueBefore: "2026-13-01" }), "validation_failed");
+    await fails(listTasks(ctx, { entity: "person" }), "validation_failed");
+    await fails(listTasks(ctx, { recordId: person.id }), "validation_failed");
     const page = await listTasks(ctx, { limit: 2 });
     expect(
       (await listTasks(ctx, { limit: 2, cursor: page.nextCursor ?? "" })).items.map((t) => t.title),
