@@ -77,7 +77,6 @@ jobs:
             sudo apt-get update && sudo apt-get install -y gh
           fi
           gh --version
-          npm install -g @anthropic-ai/claude-code
           git clone --depth 1 https://github.com/redhaven-oss/evidence-kit "$RUNNER_TEMP/evidence-kit"
           npm install -g "$RUNNER_TEMP/evidence-kit"
           evidence-kit --version
@@ -94,49 +93,32 @@ jobs:
       - name: Browser
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Record and post evidence
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Not ANTHROPIC_API_KEY here: in `claude -p` an API key wins over the
-          # subscription token, so the script below sets it only when it is
-          # the one to use.
-          EVIDENCE_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GH_TOKEN: ${{ secrets.EVIDENCE_GH_TOKEN }}
-          # "opus" is Claude Code's alias for the latest Opus model. Set the
-          # EVIDENCE_AGENT_MODEL repository variable to use another model.
-          EVIDENCE_AGENT_MODEL: ${{ vars.EVIDENCE_AGENT_MODEL || 'opus' }}
-          CI: "true"
-          WRANGLER_SEND_METRICS: "false"
+      - name: Git identity
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
-            echo "Claude Code signs in with the subscription token (CLAUDE_CODE_OAUTH_TOKEN)."
-          elif [ -n "$EVIDENCE_ANTHROPIC_API_KEY" ]; then
-            unset CLAUDE_CODE_OAUTH_TOKEN
-            export ANTHROPIC_API_KEY="$EVIDENCE_ANTHROPIC_API_KEY"
-            echo "Claude Code uses the API key (ANTHROPIC_API_KEY)."
-          else
-            echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN or the ANTHROPIC_API_KEY secret to this repository."
-            exit 1
-          fi
-          unset EVIDENCE_ANTHROPIC_API_KEY
           git config user.name "evidence-bot"
           git config user.email "evidence-bot@users.noreply.github.com"
-          # The prompt goes first: --allowedTools takes several values and would
-          # swallow a prompt placed after it. acceptEdits auto-approves file
-          # edits; "Bash" in --allowedTools lets every shell command run, which
-          # is acceptable here because fork PRs never reach this job. Narrow it
-          # (e.g. "Bash(evidence-kit *),Bash(git *),Bash(npm *)") if you prefer.
-          claude -p \
-            "You are running unattended in CI for PR #${{ github.event.pull_request.number }}. \
-             Follow the evidence-kit:prove-pr skill end to end for this branch against \
-             ${{ github.event.pull_request.base.ref }}: classify, record evidence, review \
-             every artifact yourself, then run evidence-kit post --pr ${{ github.event.pull_request.number }}. \
-             Do not push commits. Do not ask questions; decide and note your decisions in the evidence." \
-            --plugin-dir "$RUNNER_TEMP/evidence-kit" \
-            --model "$EVIDENCE_AGENT_MODEL" \
-            --permission-mode acceptEdits \
-            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+
+      # TEST: Codex in place of Claude Code, as evidence-kit's
+      # templates/workflows/evidence-agent-codex.yml runs it, on its default model.
+      - name: Record and post evidence
+        uses: openai/codex-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.EVIDENCE_GH_TOKEN }}
+          CI: "true"
+          WRANGLER_SEND_METRICS: "false"
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: ${{ vars.EVIDENCE_AGENT_MODEL || 'gpt-6.2-sol' }}
+          sandbox: danger-full-access
+          safety-strategy: drop-sudo
+          prompt: |
+            You are running unattended in CI for PR #${{ github.event.pull_request.number }}.
+            Read ${{ runner.temp }}/evidence-kit/skills/prove-pr/SKILL.md and follow it end to end
+            for this branch against ${{ github.event.pull_request.base.ref }}: classify, record
+            evidence, review every artifact yourself (open each preview image with view_image),
+            then run evidence-kit post --pr ${{ github.event.pull_request.number }}. The files the
+            skill names under references/ are in the same folder as SKILL.md.
+            Do not push commits. Do not ask questions; decide and note your decisions in the evidence.
 
       # Evidence posted as a pull request artifact fires no event, so the gate
       # workflow does not run again by itself. `post` updates the "evidence"
