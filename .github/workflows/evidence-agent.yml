@@ -113,6 +113,8 @@ jobs:
           safety-strategy: drop-sudo
           # TEST: JSONL events in the log, so view_image calls are visible.
           codex-args: --json
+          # TEST: model comparison.
+          model: gpt-6.2-sol
           prompt: |
             You are running unattended in CI for PR #${{ github.event.pull_request.number }}.
             Read ${{ runner.temp }}/evidence-kit/skills/prove-pr/SKILL.md and follow it end to end
