@@ -427,6 +427,14 @@ export function AddTask({
         value={title}
         maxLength={300}
         onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => {
+          // Escape throws away the draft. With nothing to clear, it does what it did before.
+          if (event.key !== "Escape" || (title === "" && dueDate === "")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setTitle("");
+          setDueDate("");
+        }}
         className="min-w-0 flex-1"
       />
       <Input
