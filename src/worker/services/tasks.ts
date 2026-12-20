@@ -46,16 +46,22 @@ export const listTasks = defineService({
   summary:
     "Lists tasks. Open tasks come in the order of their due date; done tasks come newest first. `ownerId`, a record and `dueBefore` limit the list.",
   permission: "tasks.read",
-  input: z.object({
-    status: z.enum(["open", "done"]).default("open"),
-    ownerId: zId.optional(),
-    entity: z.enum(ENTITIES).optional(),
-    recordId: zId.optional(),
-    /** Only tasks due before this date, for example today's date for the overdue tasks. A task without a due date is left out. */
-    dueBefore: z.string().refine(isCalendarDate, "Must be a date in the form YYYY-MM-DD").optional(),
-    cursor: zCursor,
-    limit: zLimit,
-  }),
+  input: z
+    .object({
+      status: z.enum(["open", "done"]).default("open"),
+      ownerId: zId.optional(),
+      entity: z.enum(ENTITIES).optional(),
+      recordId: zId.optional(),
+      /** Only tasks due before this date, for example today's date for the overdue tasks. A task without a due date is left out. */
+      dueBefore: z.string().refine(isCalendarDate, "Must be a date in the form YYYY-MM-DD").optional(),
+      cursor: zCursor,
+      limit: zLimit,
+    })
+    // One without the other used to be ignored, so the list showed every task.
+    .refine((v) => (v.entity === undefined) === (v.recordId === undefined), {
+      message: "A record filter needs `entity` and `recordId`",
+      path: ["recordId"],
+    }),
   run: async (ctx, input): Promise<Page<Task>> => {
     const conditions: Sql[] = [];
     if (input.ownerId) conditions.push(sql`t.ownerId = ${input.ownerId}`);
