@@ -111,6 +111,8 @@ jobs:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           sandbox: danger-full-access
           safety-strategy: drop-sudo
+          # TEST: JSONL events in the log, so view_image calls are visible.
+          codex-args: --json
           prompt: |
             You are running unattended in CI for PR #${{ github.event.pull_request.number }}.
             Read ${{ runner.temp }}/evidence-kit/skills/prove-pr/SKILL.md and follow it end to end
