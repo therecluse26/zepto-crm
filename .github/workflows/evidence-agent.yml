@@ -121,6 +121,7 @@ jobs:
             then run evidence-kit post --pr ${{ github.event.pull_request.number }}. The files the
             skill names under references/ are in the same folder as SKILL.md.
             Do not push commits. Do not ask questions; decide and note your decisions in the evidence.
+            TEST RUN: prove the UI change with a demo video (evidence-kit ui record), not screenshots.
 
       # Evidence posted as a pull request artifact fires no event, so the gate
       # workflow does not run again by itself. `post` updates the "evidence"
